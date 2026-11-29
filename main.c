@@ -136,8 +136,33 @@ static int NativeArg_IsVersion(const char *arg)
 }
 
 
+#if defined(_WIN32)
+static LONG WINAPI NativeCrashTrace(EXCEPTION_POINTERS *info)
+{
+	FILE *file = fopen("crash-trace.txt", "w");
+	if (file != NULL)
+	{
+		const CONTEXT *context = info->ContextRecord;
+		fprintf(file, "code %08lx address %p base %p\n", (unsigned long)info->ExceptionRecord->ExceptionCode,
+		        info->ExceptionRecord->ExceptionAddress, (void *)GetModuleHandleA(NULL));
+		fprintf(file, "eip %08lx esp %08lx ebp %08lx\n", (unsigned long)context->Eip, (unsigned long)context->Esp,
+		        (unsigned long)context->Ebp);
+		const DWORD *stack = (const DWORD *)context->Esp;
+		for (int i = 0; i < 512; i++)
+		{
+			fprintf(file, "%08lx\n", (unsigned long)stack[i]);
+		}
+		fclose(file);
+	}
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
 int main(int argc, char *argv[])
 {
+#if defined(_WIN32)
+	SetUnhandledExceptionFilter(NativeCrashTrace);
+#endif
 	bool rogueLaunch = false;
 	uint32_t rogueSeed = 0;
 	int rogueCharacter = CRASH_BANDICOOT;
