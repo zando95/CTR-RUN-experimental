@@ -603,7 +603,11 @@ struct Model *VehBirth_GetModelByName(char *searchName)
 	i = (s32)(size_t)m;
 	// array to character models loaded,
 	// maximum of 4, used in VS mode
+#ifdef CTR_NATIVE
+	for (; i < LOAD_DRIVER_MODEL_SLOT_COUNT; i++)
+#else
 	for (; i < VEH_EXTRA_DRIVER_MODEL_COUNT; i++)
+#endif
 	{
 		extraModel = GAME_DRIVER_MODEL_EXTRAS[i].model;
 
