@@ -113,6 +113,12 @@ enum LoadCharacterConstants
 {
 	LOAD_CHARACTER_ID_COUNT = 8,
 	LOAD_DRIVER_MODEL_EXTRA_COUNT = 3,
+#ifdef CTR_NATIVE
+	// Native slots live outside the retail data layout, so a grid of guest racers can each load a model.
+	LOAD_DRIVER_MODEL_SLOT_COUNT = 8,
+#else
+	LOAD_DRIVER_MODEL_SLOT_COUNT = LOAD_DRIVER_MODEL_EXTRA_COUNT,
+#endif
 	LOAD_MED_LOD_DRIVER_MODEL_EXTRA_COUNT = 2,
 	LOAD_2P_AI_SET_RACER_COUNT = 4,
 	LOAD_2P_AI_SET_COUNT = 7,

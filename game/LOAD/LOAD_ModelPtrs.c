@@ -5,7 +5,7 @@ void LOAD_GlobalModelPtrs_MPK()
 	struct GameTracker *gGT = GAME_TRACKER;
 	int i;
 
-	for (i = 0; i < LOAD_DRIVER_MODEL_EXTRA_COUNT; i++)
+	for (i = 0; i < LOAD_DRIVER_MODEL_SLOT_COUNT; i++)
 	{
 		struct Model *m = GAME_DRIVER_MODEL_EXTRAS[i].model;
 

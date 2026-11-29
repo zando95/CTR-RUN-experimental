@@ -408,7 +408,7 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
 		GAME_DRIVER_MODEL_EXTRAS[1].fileBase = NULL;
 		GAME_DRIVER_MODEL_EXTRAS[2].fileBase = NULL;
 #ifdef CTR_NATIVE
-		for (int i = 0; i < LOAD_DRIVER_MODEL_EXTRA_COUNT; i++)
+		for (int i = 0; i < LOAD_DRIVER_MODEL_SLOT_COUNT; i++)
 		{
 			GAME_DRIVER_MODEL_EXTRAS[i].model = NULL;
 		}
@@ -496,7 +496,7 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
 			Cutscene_VolumeRestore();
 		}
 
-		for (i = 0; i < LOAD_DRIVER_MODEL_EXTRA_COUNT; i++)
+		for (i = 0; i < LOAD_DRIVER_MODEL_SLOT_COUNT; i++)
 		{
 			if (GAME_DRIVER_MODEL_EXTRAS[i].fileBase != NULL)
 			{

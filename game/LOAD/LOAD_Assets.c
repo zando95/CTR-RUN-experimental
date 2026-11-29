@@ -95,7 +95,8 @@ void LOAD_Robots1P(int characterID)
 static void (*const LOAD_DriverMPK_SetPointer)(struct LoadQueueSlot *) = LOAD_QUEUE_CALLBACK_SET_POINTER;
 
 #ifdef CTR_NATIVE
-static void *rogueGuestModelFiles[LOAD_DRIVER_MODEL_EXTRA_COUNT];
+DriverModelExtraSlot nativeDriverModelExtras[LOAD_DRIVER_MODEL_SLOT_COUNT];
+static void *rogueGuestModelFiles[LOAD_DRIVER_MODEL_SLOT_COUNT];
 
 static void LOAD_RogueGuestModel(struct BigHeader *bigfile, int character, int slot)
 {
@@ -192,12 +193,16 @@ int LOAD_DriverMPK(struct BigHeader *bigfile, int levelLOD, void (*callback)(str
 			{
 				// The arcade pack covers the player and base roster. Add standalone guest models.
 				int extra = 0;
+				unsigned loaded = 0;
 				for (unsigned i = 1; i <= RogueGame_OpponentCount(); i++)
 				{
-					if (GAME_CHARACTER_IDS[i] != GAME_CHARACTER_IDS[0] &&
-					    (GAME_CHARACTER_IDS[i] > PURA || (GAME_CHARACTER_IDS[0] > PURA && GAME_CHARACTER_IDS[i] == PURA)))
+					int character = GAME_CHARACTER_IDS[i];
+					if (character != GAME_CHARACTER_IDS[0] && (loaded & (1u << character)) == 0 &&
+					    extra < LOAD_DRIVER_MODEL_SLOT_COUNT &&
+					    (character > PURA || (GAME_CHARACTER_IDS[0] > PURA && character == PURA)))
 					{
-						LOAD_RogueGuestModel(bigfile, GAME_CHARACTER_IDS[i], extra++);
+						loaded |= 1u << character;
+						LOAD_RogueGuestModel(bigfile, character, extra++);
 					}
 				}
 			}

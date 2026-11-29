@@ -71,7 +71,12 @@
 #define GAME_ADD_CONFIG_8            (sdata->Loading.OnBegin.AddBitsConfig8)
 #define GAME_REMOVE_CONFIG_8         (sdata->Loading.OnBegin.RemBitsConfig8)
 #define GAME_DOOR_ACCESS_FLAGS       (sdata->doorAccessFlags)
+#ifdef CTR_NATIVE
+extern DriverModelExtraSlot nativeDriverModelExtras[LOAD_DRIVER_MODEL_SLOT_COUNT];
+#define GAME_DRIVER_MODEL_EXTRAS     (nativeDriverModelExtras)
+#else
 #define GAME_DRIVER_MODEL_EXTRAS     (data.driverModelExtras)
+#endif
 #define GAME_PLAYER_OBJECT_LIST      (sdata->PLYROBJECTLIST)
 #define GAME_SONG_SEQUENCES          (sdata->songSeq)
 #define GAME_SONG_POOL               (sdata->songPool)
