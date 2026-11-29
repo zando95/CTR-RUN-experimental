@@ -257,7 +257,11 @@ checkCollision:
 	}
 
 	hitInst = LinkedCollide_Radius(spiderInst, t, GAME_TRACKER->threadBuckets[MINE].thread, 0x9000);
-	if (hitInst != NULL)
+	if (hitInst != NULL
+#ifdef CTR_NATIVE
+	    && hitInst->thread != NULL && hitInst->thread->funcThCollide != NULL
+#endif
+	)
 	{
 		((ThreadScratchCollideFunc)hitInst->thread->funcThCollide)(hitInst->thread, t, hitInst->thread->funcThCollide, NULL);
 	}

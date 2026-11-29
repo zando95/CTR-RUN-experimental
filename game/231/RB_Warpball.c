@@ -778,6 +778,9 @@ void RB_Warpball_ThTick(struct Thread *t)
 		{
 			struct Thread *hitTh = hitInst->thread;
 
+#ifdef CTR_NATIVE
+			if (hitTh != NULL && hitTh->funcThCollide != NULL)
+#endif
 			((ThreadScratchCollideFunc)hitTh->funcThCollide)(hitTh, t, hitTh->funcThCollide, NULL);
 		}
 	}

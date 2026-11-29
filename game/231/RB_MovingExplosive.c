@@ -2,6 +2,10 @@
 
 static inline void RB_MovingExplosive_CollideAndExplode(struct Thread *hit, struct Thread *t, struct Instance *inst, struct TrackerWeapon *tw)
 {
+#ifdef CTR_NATIVE
+	// A hazard found by distance can have no collision callback; retail would jump to address 0.
+	if (hit != NULL && hit->funcThCollide != NULL)
+#endif
 	((ThreadScratchCollideFunc)hit->funcThCollide)(hit, t, hit->funcThCollide, NULL);
 	// NOTE(aalhendi): The callback can rebind thread state; cleanup uses the tick's original instance and weapon.
 	RB_MovingExplosive_Explode(t, inst, tw);
@@ -9,6 +13,12 @@ static inline void RB_MovingExplosive_CollideAndExplode(struct Thread *hit, stru
 
 static inline void RB_MovingExplosive_NotifyCollision(struct Thread *hit, struct Thread *other)
 {
+#ifdef CTR_NATIVE
+	if (hit == NULL || hit->funcThCollide == NULL)
+	{
+		return;
+	}
+#endif
 	((ThreadScratchCollideFunc)hit->funcThCollide)(hit, other, hit->funcThCollide, NULL);
 	// NOTE(aalhendi): Keep this callback site separate from the mine callback.
 	// GCC 2.8.1 otherwise folds their identical tails. This compiler-only boundary

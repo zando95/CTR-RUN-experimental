@@ -41,7 +41,11 @@ static inline void RB_CheckHazardCollisions(struct Instance *inst, struct Thread
 	}
 
 	hitInst = LinkedCollide_Radius(inst, thread, GAME_TRACKER->threadBuckets[MINE].thread, radius);
-	if (hitInst != NULL)
+	if (hitInst != NULL
+#ifdef CTR_NATIVE
+	    && hitInst->thread != NULL && hitInst->thread->funcThCollide != NULL
+#endif
+	)
 	{
 		((ThreadScratchCollideFunc)hitInst->thread->funcThCollide)(hitInst->thread, thread, hitInst->thread->funcThCollide, NULL);
 	}
