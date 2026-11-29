@@ -47,6 +47,8 @@ unsigned RogueGame_OpponentCount(void);
 bool RogueGame_IsPenguinDuel(void);
 bool RogueGame_IsMirroredTrack(void);
 bool RogueGame_HasAdvancedBots(void);
+// Starts a launched run at this race number, for testing scaling. Such runs record no high score.
+void RogueGame_SetLaunchRace(unsigned race);
 unsigned RogueGame_BotHeadStartMs(void);
 bool RogueGame_CanTakeShortcuts(void);
 char *RogueGame_RaceEventName(void);

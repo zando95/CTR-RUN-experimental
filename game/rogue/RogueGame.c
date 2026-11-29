@@ -14,6 +14,8 @@ static unsigned rogueRewardChoice;
 static enum RogueEngine rogueSelectedEngine;
 static uint32_t rogueLaunchSeed;
 static int rogueLaunchCharacter;
+static unsigned rogueLaunchStartRace = 1;
+static unsigned rogueStartRace = 1;
 static bool rogueSaveFailed;
 static bool roguePersistentRun;
 static unsigned rogueHitVictims;
@@ -129,7 +131,8 @@ static bool RogueGame_LoadScores(void)
 static void RogueGame_PrepareScore(uint32_t finalRaceTime)
 {
 	rogueScorePage = ROGUE_SCORE_NONE;
-	if (rogueRun.wins == 0)
+	// Runs that skipped ahead are tests, not scores.
+	if (rogueRun.wins == 0 || rogueStartRace > 1)
 	{
 		return;
 	}
@@ -220,10 +223,12 @@ static void RogueGame_NextRace(void)
 	}
 }
 
-static void RogueGame_Start(uint32_t seed, int character, enum RogueEngine engine, bool checkpoint)
+static void RogueGame_Start(uint32_t seed, int character, enum RogueEngine engine, bool checkpoint, unsigned startRace)
 {
 	RogueRun_Start(&rogueRun, seed, character, rogueTracks, len(rogueTracks));
 	rogueRun.engine = engine;
+	rogueStartRace = startRace;
+	rogueRun.wins = startRace - 1;
 	rogueScorePage = ROGUE_SCORE_NONE;
 	rogueRewardChoice = 0;
 	rogueSaveFailed = false;
@@ -236,6 +241,11 @@ void RogueGame_QueueLaunch(uint32_t seed, int character)
 	rogueLaunchSeed = seed;
 	rogueLaunchCharacter = character;
 	rogueLaunchPending = true;
+}
+
+void RogueGame_SetLaunchRace(unsigned race)
+{
+	rogueLaunchStartRace = race;
 }
 
 bool RogueGame_IsActive(void)
@@ -253,7 +263,7 @@ bool RogueGame_TryLaunch(void)
 	sdata->ptrActiveMenu = NULL;
 	sdata->ptrDesiredMenu = NULL;
 	RogueGame_CaptureRaceSettings();
-	RogueGame_Start(rogueLaunchSeed, rogueLaunchCharacter, ROGUE_ENGINE_STOCK, false);
+	RogueGame_Start(rogueLaunchSeed, rogueLaunchCharacter, ROGUE_ENGINE_STOCK, false, rogueLaunchStartRace);
 	return true;
 }
 
@@ -1403,7 +1413,7 @@ void RogueGame_FinishCharacterSelect(bool confirmed, int character)
 	if (confirmed)
 	{
 		rogueTitlePage = ROGUE_TITLE_CLOSED;
-		RogueGame_Start((uint32_t)SDL_GetPerformanceCounter(), character, rogueSelectedEngine, true);
+		RogueGame_Start((uint32_t)SDL_GetPerformanceCounter(), character, rogueSelectedEngine, true, 1);
 	}
 	else
 	{
@@ -1578,7 +1588,7 @@ static void RogueGame_DrawTerminal(u32 pressed)
 	}
 	else if ((pressed & (BTN_CROSS_one | BTN_CIRCLE)) != 0)
 	{
-		RogueGame_Start(rogueRun.seed + 1, rogueRun.character, rogueRun.engine, roguePersistentRun);
+		RogueGame_Start(rogueRun.seed + 1, rogueRun.character, rogueRun.engine, roguePersistentRun, rogueStartRace);
 	}
 }
 

@@ -166,6 +166,23 @@ int main(int argc, char *argv[])
 			rogueLaunch = true;
 			rogueSeed = (uint32_t)seed;
 		}
+		else if (strncmp(arg, "--ctr-run-race=", sizeof("--ctr-run-race=") - 1) == 0)
+		{
+			const char *value = arg + sizeof("--ctr-run-race=") - 1;
+			char *end;
+			unsigned long race = strtoul(value, &end, 10);
+			if (*value < '1' || *value > '9' || *end != '\0' || race > 100000)
+			{
+				fprintf(stderr, "Use --ctr-run-race=N with a race number from 1 to 100000.\n");
+				return 1;
+			}
+			RogueGame_SetLaunchRace((unsigned)race);
+			if (!rogueLaunch)
+			{
+				rogueLaunch = true;
+				rogueSeed = (uint32_t)SDL_GetPerformanceCounter();
+			}
+		}
 		else if (strncmp(arg, "--rogue-character=", sizeof("--rogue-character=") - 1) == 0)
 		{
 			const char *value = arg + sizeof("--rogue-character=") - 1;
