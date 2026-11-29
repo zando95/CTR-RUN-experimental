@@ -1787,7 +1787,11 @@ UpdateTireColorTimer:
 			trafficLightsTimer = CTR_MipsSubLo(trafficLightsTimer, 0x1e0);
 		}
 #ifdef CTR_NATIVE
-		trafficLightsTimer -= (int)RogueGame_BotHeadStartMs();
+		// The countdown only runs once the intro fly-in ends, so a head start counts from then.
+		if ((gGT->gameMode1 & START_OF_RACE) == 0)
+		{
+			trafficLightsTimer -= (int)RogueGame_BotHeadStartMs();
+		}
 #endif
 
 		if (0 < trafficLightsTimer)
