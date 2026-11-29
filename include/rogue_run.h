@@ -91,8 +91,42 @@ enum
 	ROGUE_CHECKPOINT_V4_SIZE = ROGUE_CHECKPOINT_V3_SIZE + 4,
 	ROGUE_CHECKPOINT_V7_SIZE = ROGUE_CHECKPOINT_V4_SIZE + 4 * (ROGUE_UPGRADE_CHANGE_CHARACTER - ROGUE_UPGRADE_ACCELERATION) + 12,
 	ROGUE_CHECKPOINT_V8_SIZE = ROGUE_CHECKPOINT_V7_SIZE + 1,
-	ROGUE_CHECKPOINT_SIZE = ROGUE_CHECKPOINT_V8_SIZE + 4 * (ROGUE_UPGRADE_COUNT - ROGUE_UPGRADE_CHANGE_CHARACTER),
+	ROGUE_CHECKPOINT_V9_SIZE = ROGUE_CHECKPOINT_V8_SIZE + 4 * (ROGUE_UPGRADE_COUNT - ROGUE_UPGRADE_CHANGE_CHARACTER),
+	ROGUE_CHECKPOINT_SIZE = ROGUE_CHECKPOINT_V9_SIZE + 4,
 };
+
+#define ROGUE_EVENT_BIT(event) (UINT32_C(1) << (event))
+#define ROGUE_EVENT_ALL_BITS (ROGUE_EVENT_BIT(ROGUE_EVENT_COUNT) - ROGUE_EVENT_BIT(ROGUE_EVENT_NONE + 1))
+
+struct RogueEventChance
+{
+	unsigned basePercent;
+	unsigned stepPercent;
+	unsigned maxPercent;
+};
+
+// Race-number scaling. Race 1 is the first race of a run.
+struct RogueScaling
+{
+	int cpuDifficultyStart;
+	int cpuDifficultyFastStep;
+	int cpuDifficultyFastLimit;
+	int cpuDifficultySlowStep;
+	int cpuDifficultyMax;
+	unsigned rivalsPerRace;
+	unsigned oxideRivalWeight;
+	unsigned otherRivalWeight;
+	unsigned oxideCoinStepPercent;
+	unsigned oxideCoinMaxPercent;
+	unsigned headStartStepMs;
+	unsigned headStartMaxMs;
+	unsigned nitroStepPercent;
+	unsigned advancedBotsRace;
+	unsigned extraLifePriceStep;
+	struct RogueEventChance events[ROGUE_EVENT_COUNT];
+};
+
+extern const struct RogueScaling RogueScaling;
 
 enum RogueRarity { ROGUE_COMMON, ROGUE_UNCOMMON, ROGUE_RARE, ROGUE_LEGENDARY };
 
@@ -143,7 +177,7 @@ struct RogueRun
 	uint32_t trackPool;
 	uint32_t tracksRemaining;
 	int currentTrack;
-	enum RogueRaceEvent event;
+	uint32_t events;
 	uint32_t wins;
 	uint64_t raceTimeMs;
 	uint64_t protectedLossTimeMs;
@@ -190,9 +224,21 @@ void RogueRun_Start(struct RogueRun *run, uint32_t seed, int character, const in
 bool RogueRun_EncodeCheckpoint(const struct RogueRun *run, uint8_t bytes[ROGUE_CHECKPOINT_SIZE]);
 bool RogueRun_DecodeCheckpoint(struct RogueRun *run, const uint8_t *bytes, size_t size, const int *tracks, unsigned trackCount);
 uint32_t RogueRun_NextRandom(struct RogueRun *run);
+static inline bool RogueRun_HasEvent(const struct RogueRun *run, enum RogueRaceEvent event)
+{
+	return (run->events & ROGUE_EVENT_BIT(event)) != 0;
+}
+// The race in progress, or the next one between races.
+uint64_t RogueRun_RaceNumber(const struct RogueRun *run);
+unsigned RogueRun_EventChance(enum RogueRaceEvent event, uint64_t raceNumber);
 unsigned RogueRun_DifficultyTier(const struct RogueRun *run);
 int RogueRun_CpuDifficulty(const struct RogueRun *run, int difficulty, int maxDifficulty);
 bool RogueRun_CanTakeShortcuts(const struct RogueRun *run);
+bool RogueRun_HasAdvancedBots(const struct RogueRun *run);
+unsigned RogueRun_RivalCount(uint64_t raceNumber);
+unsigned RogueRun_OxideCoinPercent(uint64_t raceNumber);
+unsigned RogueRun_HeadStartMs(const struct RogueRun *run);
+unsigned RogueRun_NitroPercent(const struct RogueRun *run);
 unsigned RogueRun_OpponentCount(const struct RogueRun *run);
 // Each set bit identifies a featured rival's index in opponents.
 unsigned RogueRun_RollOpponents(const struct RogueRun *run, int opponents[ROGUE_OPPONENT_COUNT]);
@@ -203,6 +249,7 @@ unsigned RogueRun_RaceWinWumpaBonus(const struct RogueRun *run);
 unsigned RogueRun_EventWumpaBonus(const struct RogueRun *run);
 unsigned RogueRun_BountyWumpaBonus(const struct RogueRun *run);
 unsigned RogueRun_UpgradePrice(enum RogueUpgradeId id);
+unsigned RogueRun_OfferPrice(const struct RogueRun *run, enum RogueUpgradeId id);
 bool RogueRun_BuyUpgrade(struct RogueRun *run, unsigned choice);
 uint64_t RogueRun_RerollPrice(const struct RogueRun *run);
 bool RogueRun_RerollShop(struct RogueRun *run);

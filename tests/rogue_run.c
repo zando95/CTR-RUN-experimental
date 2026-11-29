@@ -56,7 +56,7 @@ static void test_endless_and_resume(void)
 		CHECK(RogueRun_DecodeCheckpoint(&restored, bytes, sizeof(bytes), tracks, COUNT(tracks)));
 		CHECK(restored.wins == race && restored.rng == run.rng && restored.raceTimeMs == (uint64_t)race * 1234);
 		CHECK(restored.character == FAKE_CRASH && restored.currentTrack == run.currentTrack && restored.tracksRemaining == run.tracksRemaining);
-		CHECK(restored.event == run.event && restored.wumpaBank == run.wumpaBank);
+		CHECK(restored.events == run.events && restored.wumpaBank == run.wumpaBank);
 		CHECK(memcmp(restored.upgradeRanks, run.upgradeRanks, sizeof(run.upgradeRanks)) == 0);
 		CHECK(RogueRun_FinishRace(&run, true, 1234, 8));
 		CHECK(RogueRun_FinishRace(&restored, true, 1234, 8));
@@ -64,7 +64,7 @@ static void test_endless_and_resume(void)
 		CHECK(!RogueRun_EncodeCheckpoint(&run, bytes));
 		check_offers(&run);
 		CHECK(memcmp(restored.rewards, run.rewards, sizeof(run.rewards)) == 0);
-		if (run.rewards[0] != ROGUE_UPGRADE_EXTRA_LIFE && run.wumpaBank >= RogueRun_UpgradePrice(run.rewards[0]))
+		if (run.rewards[0] != ROGUE_UPGRADE_EXTRA_LIFE && run.wumpaBank >= RogueRun_OfferPrice(&run, run.rewards[0]))
 		{
 			CHECK(RogueRun_BuyUpgrade(&run, 0));
 		}
@@ -98,20 +98,26 @@ static void test_legacy_and_corrupt_save(void)
 	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
 	bytes[4] = 2;
 	CHECK(RogueRun_DecodeCheckpoint(&run, bytes, ROGUE_CHECKPOINT_V2_SIZE, tracks, COUNT(tracks)));
-	CHECK(run.event == ROGUE_EVENT_NONE);
+	CHECK(run.events == 0);
 	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
 	bytes[4] = 3;
 	bytes[ROGUE_CHECKPOINT_V2_SIZE] = ROGUE_EVENT_DISCO_NIGHT;
 	CHECK(RogueRun_DecodeCheckpoint(&run, bytes, ROGUE_CHECKPOINT_V3_SIZE, tracks, COUNT(tracks)));
-	CHECK(run.wumpaBank == 0 && run.event == ROGUE_EVENT_DISCO_NIGHT);
+	CHECK(run.wumpaBank == 0 && run.events == ROGUE_EVENT_BIT(ROGUE_EVENT_DISCO_NIGHT));
 	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
 	bytes[4] = 4;
 	bytes[ROGUE_CHECKPOINT_V2_SIZE] = ROGUE_EVENT_MIRRORED_TRACK;
 	CHECK(RogueRun_DecodeCheckpoint(&run, bytes, ROGUE_CHECKPOINT_V4_SIZE, tracks, COUNT(tracks)));
-	CHECK(run.event == ROGUE_EVENT_MIRRORED_TRACK && run.protectedLosses == 0);
+	CHECK(run.events == ROGUE_EVENT_BIT(ROGUE_EVENT_MIRRORED_TRACK) && run.protectedLosses == 0);
 	CHECK(run.upgradeRanks[ROGUE_UPGRADE_EXTRA_LIFE] == 0);
 	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
 	bytes[ROGUE_CHECKPOINT_V2_SIZE] = ROGUE_EVENT_COUNT;
+	CHECK(!RogueRun_DecodeCheckpoint(&run, bytes, sizeof(bytes), tracks, COUNT(tracks)));
+	run.events = ROGUE_EVENT_BIT(ROGUE_EVENT_TNT_DELIVERY) | ROGUE_EVENT_BIT(ROGUE_EVENT_INCREDIBLY_GASSY);
+	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
+	CHECK(RogueRun_DecodeCheckpoint(&run, bytes, sizeof(bytes), tracks, COUNT(tracks)));
+	CHECK(run.events == (ROGUE_EVENT_BIT(ROGUE_EVENT_TNT_DELIVERY) | ROGUE_EVENT_BIT(ROGUE_EVENT_INCREDIBLY_GASSY)));
+	bytes[ROGUE_CHECKPOINT_V9_SIZE] |= 1;
 	CHECK(!RogueRun_DecodeCheckpoint(&run, bytes, sizeof(bytes), tracks, COUNT(tracks)));
 	legacy[15] = 4;
 	legacy[20 + ROGUE_UPGRADE_EXTENDED_RESERVES] = 4;
@@ -170,11 +176,11 @@ static void test_wumpa_shop(void)
 	CHECK(run.finishWumpa == 3 && run.wumpaBank == 8);
 	CHECK(!RogueRun_BuyUpgrade(&run, 0));
 	CHECK(RogueRun_LeaveShop(&run) && RogueRun_BeginRace(&run));
-	run.event = ROGUE_EVENT_MIRRORED_TRACK;
+	run.events = ROGUE_EVENT_BIT(ROGUE_EVENT_MIRRORED_TRACK);
 	uint8_t bytes[ROGUE_CHECKPOINT_SIZE];
 	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
 	CHECK(RogueRun_DecodeCheckpoint(&restored, bytes, sizeof(bytes), tracks, COUNT(tracks)));
-	CHECK(restored.wumpaBank == 8 && restored.event == ROGUE_EVENT_MIRRORED_TRACK);
+	CHECK(restored.wumpaBank == 8 && restored.events == ROGUE_EVENT_BIT(ROGUE_EVENT_MIRRORED_TRACK));
 	CHECK(RogueRun_FinishRace(&restored, true, 100, 2));
 	restored.rewards[0] = ROGUE_UPGRADE_TURBO;
 	restored.rewards[1] = ROGUE_UPGRADE_SPARE_SHIELD;
@@ -226,11 +232,15 @@ static void test_late_win_bonus(void)
 	RogueRun_Start(&run, 20, COCO_BANDICOOT, tracks, COUNT(tracks));
 	for (unsigned race = 1; race <= 10; race++)
 	{
-		CHECK(RogueRun_BeginRace(&run) && RogueRun_FinishRace(&run, true, 100, 10));
+		CHECK(RogueRun_BeginRace(&run));
+		run.events = 0;
+		CHECK(RogueRun_FinishRace(&run, true, 100, 10));
 		CHECK(run.wins == race && run.wumpaBank == race * 15);
 		CHECK(RogueRun_LeaveShop(&run));
 	}
-	CHECK(RogueRun_BeginRace(&run) && RogueRun_FinishRace(&run, true, 100, 8));
+	CHECK(RogueRun_BeginRace(&run));
+	run.events = 0;
+	CHECK(RogueRun_FinishRace(&run, true, 100, 8));
 	CHECK(run.wins == 11 && run.finishWumpa == 8 && run.wumpaBank == 168);
 	CHECK(RogueRun_LeaveShop(&run) && RogueRun_BeginRace(&run));
 	uint8_t bytes[ROGUE_CHECKPOINT_SIZE];
@@ -252,128 +262,180 @@ static void test_cpu_difficulty(void)
 	RogueRun_Start(&run, 1, 0, tracks, COUNT(tracks));
 	CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == MEDIUM);
 	CHECK(RogueRun_BeginRace(&run));
-	run.event = ROGUE_EVENT_NONE;
-	for (unsigned wins = 0; wins <= 15; wins++)
+	run.events = 0;
+	static const int expected[] = {240, 260, 280, 300, 320, 325, 330, 335};
+	for (unsigned wins = 0; wins < COUNT(expected); wins++)
 	{
 		run.wins = wins;
-		CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == (wins < 14 ? MEDIUM + (int)wins * 12 : HARD));
-		CHECK(RogueRun_CanTakeShortcuts(&run) == (wins >= 10));
+		CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == expected[wins]);
+		CHECK(RogueRun_CanTakeShortcuts(&run) && RogueRun_HasAdvancedBots(&run));
 	}
-	run.wins = 3;
-	run.upgradeRanks[ROGUE_UPGRADE_RIVAL_BOUNTY] = 1;
-	CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == 146);
-	run.wins = UINT32_MAX;
-	CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == HARD);
-	CHECK(RogueRun_CpuDifficulty(&run, 320, HARD) == 320);
+	run.wins = 2;
+	run.protectedLosses = 1;
+	CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == 300);
 	run.wins = 0;
-	run.event = ROGUE_EVENT_PENGUIN_YAY;
-	CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == HARD);
+	run.protectedLosses = 0;
+	run.upgradeRanks[ROGUE_UPGRADE_RIVAL_BOUNTY] = 1;
+	CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == 270);
+	run.upgradeRanks[ROGUE_UPGRADE_RIVAL_BOUNTY] = 0;
+	run.wins = UINT32_MAX;
+	CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == RogueScaling.cpuDifficultyMax);
+	run.wins = 0;
+	run.events = ROGUE_EVENT_BIT(ROGUE_EVENT_PENGUIN_YAY);
+	CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == 240);
 	RogueRun_Reset(&run);
 	CHECK(RogueRun_CpuDifficulty(&run, MEDIUM, HARD) == MEDIUM);
+	CHECK(!RogueRun_CanTakeShortcuts(&run) && RogueRun_HeadStartMs(&run) == 0 && RogueRun_NitroPercent(&run) == 0);
+}
+
+static void test_scaling(void)
+{
+	struct RogueRun run;
+	RogueRun_Start(&run, 7, CRASH_BANDICOOT, tracks, COUNT(tracks));
+	CHECK(RogueRun_BeginRace(&run));
+	run.events = 0;
+	static const unsigned headStart[] = {0, 500, 1000, 1500, 2000, 2500, 3000, 3500, 3840, 3840};
+	for (unsigned wins = 0; wins < COUNT(headStart); wins++)
+	{
+		run.wins = wins;
+		CHECK(RogueRun_HeadStartMs(&run) == headStart[wins]);
+		CHECK(RogueRun_NitroPercent(&run) == wins * 5);
+	}
+	run.wins = 20;
+	CHECK(RogueRun_NitroPercent(&run) == 100);
+	run.wins = 50;
+	CHECK(RogueRun_NitroPercent(&run) == 100);
+	run.wins = 0;
+	run.events = ROGUE_EVENT_BIT(ROGUE_EVENT_NITRO_VISION);
+	CHECK(RogueRun_NitroPercent(&run) == 100);
+	for (unsigned race = 1; race <= 9; race++)
+	{
+		CHECK(RogueRun_RivalCount(race) == (race < ROGUE_OPPONENT_COUNT ? race : ROGUE_OPPONENT_COUNT));
+	}
+	CHECK(RogueRun_OxideCoinPercent(7) == 0 && RogueRun_OxideCoinPercent(8) == 10 && RogueRun_OxideCoinPercent(11) == 40);
+	CHECK(RogueRun_OxideCoinPercent(12) == 50 && RogueRun_OxideCoinPercent(1000) == 50);
+	CHECK(RogueRun_EventChance(ROGUE_EVENT_TNT_DELIVERY, 1) == 3 && RogueRun_EventChance(ROGUE_EVENT_TNT_DELIVERY, 8) == 24);
+	CHECK(RogueRun_EventChance(ROGUE_EVENT_TNT_DELIVERY, 100) == 24);
+	CHECK(RogueRun_EventChance(ROGUE_EVENT_MIRRORED_TRACK, 1) == 5 && RogueRun_EventChance(ROGUE_EVENT_MIRRORED_TRACK, 10) == 50);
+	CHECK(RogueRun_EventChance(ROGUE_EVENT_MIRRORED_TRACK, 11) == 50 && RogueRun_EventChance(ROGUE_EVENT_DOUBLE_TROUBLE, 40) == 0);
+	CHECK(RogueRun_EventChance(ROGUE_EVENT_DISCO_NIGHT, 30) == 5);
+}
+
+static bool is_rival(int racer)
+{
+	return racer == RIPPER_ROO || racer == PAPU_PAPU || racer == KOMODO_JOE || racer == PINSTRIPE || racer == FAKE_CRASH ||
+	       racer == PENTA_PENGUIN || racer == NITROS_OXIDE;
+}
+
+static unsigned bit_count(unsigned value)
+{
+	unsigned count = 0;
+	for (; value != 0; value &= value - 1)
+	{
+		count++;
+	}
+	return count;
 }
 
 static void test_opponents(void)
 {
-	unsigned seen = 0;
-	unsigned oxideCount = 0;
+	unsigned firstRaceOxide = 0, firstRaces = 0, coinRaces = 0, coinOxides = 0, clones = 0;
 	for (unsigned seed = 0; seed < 2048; seed++)
 	{
 		struct RogueRun run;
 		RogueRun_Start(&run, seed, seed % (FAKE_CRASH + 1), tracks, COUNT(tracks));
 		CHECK(RogueRun_BeginRace(&run));
-		run.event = ROGUE_EVENT_NONE;
+		run.events = 0;
 		uint32_t rng = run.rng;
-		for (unsigned tier = 0; tier <= ROGUE_MAX_DIFFICULTY_TIER; tier++)
+		for (unsigned wins = 0; wins < 16; wins++)
 		{
-			run.wins = tier;
+			run.wins = wins;
+			uint64_t race = RogueRun_RaceNumber(&run);
 			int opponents[ROGUE_OPPONENT_COUNT], replay[ROGUE_OPPONENT_COUNT];
-			unsigned rival = RogueRun_RollOpponents(&run, opponents);
-			CHECK(rival == RogueRun_RollOpponents(&run, replay));
+			unsigned rivals = RogueRun_RollOpponents(&run, opponents);
+			CHECK(rivals == RogueRun_RollOpponents(&run, replay));
 			CHECK(memcmp(opponents, replay, sizeof(opponents)) == 0 && run.rng == rng);
-			CHECK(tier != 0 || rival == 0);
-			CHECK(tier != ROGUE_MAX_DIFFICULTY_TIER || rival != 0);
-			unsigned members = 1u << run.character;
+			unsigned rivalCount = bit_count(rivals);
+			CHECK(rivalCount == RogueRun_RivalCount(race));
+			unsigned seenRivals = 0, oxides = 0;
 			for (unsigned i = 0; i < ROGUE_OPPONENT_COUNT; i++)
 			{
 				int racer = opponents[i];
-				CHECK(racer >= CRASH_BANDICOOT && racer <= NITROS_OXIDE && (members & (1u << racer)) == 0);
-				members |= 1u << racer;
-				seen |= 1u << racer;
+				if ((rivals & (1u << i)) == 0)
+				{
+					CHECK((racer <= PURA || racer == N_TROPY) && racer != run.character);
+					continue;
+				}
+				CHECK(is_rival(racer));
 				if (racer == NITROS_OXIDE)
 				{
-					CHECK(tier == ROGUE_MAX_DIFFICULTY_TIER);
-					oxideCount++;
+					oxides++;
+					continue;
 				}
+				CHECK((seenRivals & (1u << racer)) == 0);
+				seenRivals |= 1u << racer;
+				if (racer == run.character)
+				{
+					CHECK(rivalCount == ROGUE_OPPONENT_COUNT);
+					clones++;
+				}
+			}
+			if (RogueRun_OxideCoinPercent(race) == 0)
+			{
+				CHECK(oxides <= 1);
+			}
+			else
+			{
+				coinRaces++;
+				coinOxides += oxides;
+			}
+			if (race == 1 && !is_rival(run.character))
+			{
+				firstRaces++;
+				firstRaceOxide += oxides;
 			}
 		}
 	}
-	CHECK(seen == (1u << (NITROS_OXIDE + 1)) - 1u && oxideCount > 16 && oxideCount < 128);
-}
-
-static void test_late_rivals(void)
-{
-	unsigned penta = 0, oxide = 0, both = 0;
-	for (unsigned seed = 0; seed < 4096; seed++)
-	{
-		struct RogueRun run;
-		RogueRun_Start(&run, seed, FAKE_CRASH, tracks, COUNT(tracks));
-		run.wins = ROGUE_LATE_RACE_WINS;
-		int opponents[ROGUE_OPPONENT_COUNT], replay[ROGUE_OPPONENT_COUNT];
-		unsigned rivals = RogueRun_RollOpponents(&run, opponents);
-		CHECK(rivals == RogueRun_RollOpponents(&run, replay));
-		CHECK(memcmp(opponents, replay, sizeof(opponents)) == 0);
-		unsigned seen = 1u << run.character;
-		unsigned guests = 0;
-		for (unsigned i = 0; i < ROGUE_OPPONENT_COUNT; i++)
-		{
-			int racer = opponents[i];
-			CHECK((seen & (1u << racer)) == 0);
-			seen |= 1u << racer;
-			guests += racer >= PURA;
-			CHECK((racer != NITROS_OXIDE && racer != PENTA_PENGUIN) || (rivals & (1u << i)) != 0);
-		}
-		CHECK(guests <= 3);
-		penta += (seen & (1u << PENTA_PENGUIN)) != 0;
-		oxide += (seen & (1u << NITROS_OXIDE)) != 0;
-		if ((rivals & (rivals - 1)) != 0)
-		{
-			CHECK((seen & ((1u << PENTA_PENGUIN) | (1u << NITROS_OXIDE))) == ((1u << PENTA_PENGUIN) | (1u << NITROS_OXIDE)));
-			both++;
-		}
-	}
-	CHECK(penta > 1300 && penta < 1550 && oxide > 510 && oxide < 720 && both > 150 && both < 280);
+	// Oxide carries one fifth of another rival's weight: about 1 in 31 single-rival races.
+	CHECK(firstRaces > 1000 && firstRaceOxide * 31 > firstRaces / 2 && firstRaceOxide * 31 < firstRaces * 2);
+	CHECK(coinOxides > coinRaces && clones > 0);
 }
 
 static void test_race_events(void)
 {
 	enum { SAMPLE_COUNT = 65536 };
 	unsigned counts[ROGUE_EVENT_COUNT] = {0};
-	unsigned doubleTrouble = 0;
+	unsigned lateCounts[ROGUE_EVENT_COUNT] = {0};
+	unsigned stacked = 0;
 	for (unsigned seed = 0; seed < SAMPLE_COUNT; seed++)
 	{
 		struct RogueRun run, replay;
 		RogueRun_Start(&run, seed, PENTA_PENGUIN, tracks, COUNT(tracks));
 		RogueRun_Start(&replay, seed, PENTA_PENGUIN, tracks, COUNT(tracks));
 		CHECK(RogueRun_BeginRace(&run) && RogueRun_BeginRace(&replay));
-		CHECK(run.event == replay.event);
-		if (seed == 20)
+		CHECK(run.events == replay.events && (run.events & ~ROGUE_EVENT_ALL_BITS) == 0);
+		CHECK(!RogueRun_HasEvent(&run, ROGUE_EVENT_DOUBLE_TROUBLE));
+		CHECK(!(RogueRun_HasEvent(&run, ROGUE_EVENT_MIRROR_MATCH) && RogueRun_HasEvent(&run, ROGUE_EVENT_PENGUIN_YAY)));
+		CHECK(!(RogueRun_HasEvent(&run, ROGUE_EVENT_NITRO_VISION) &&
+		        (RogueRun_HasEvent(&run, ROGUE_EVENT_GOLDEN_CRATES) || RogueRun_HasEvent(&run, ROGUE_EVENT_MASK_UP))));
+		for (unsigned event = 0; event < ROGUE_EVENT_COUNT; event++)
 		{
-			CHECK(run.event == ROGUE_EVENT_MIRRORED_TRACK);
+			counts[event] += RogueRun_HasEvent(&run, (enum RogueRaceEvent)event);
 		}
-		counts[run.event]++;
-		RogueRun_Start(&replay, seed, FAKE_CRASH, tracks, COUNT(tracks));
-		replay.wins = ROGUE_LATE_RACE_WINS;
-		CHECK(RogueRun_BeginRace(&replay));
-		if (replay.event == ROGUE_EVENT_DOUBLE_TROUBLE)
+		stacked += bit_count(run.events) > 1;
+		if (seed < SAMPLE_COUNT / 16)
 		{
-			int rivals[ROGUE_OPPONENT_COUNT];
-			CHECK(RogueRun_RollOpponents(&replay, rivals) == 3);
-			CHECK(rivals[0] == PENTA_PENGUIN && rivals[1] == NITROS_OXIDE);
-			doubleTrouble++;
+			RogueRun_Start(&replay, seed, FAKE_CRASH, tracks, COUNT(tracks));
+			replay.wins = 7;
+			CHECK(RogueRun_BeginRace(&replay));
+			for (unsigned event = 0; event < ROGUE_EVENT_COUNT; event++)
+			{
+				lateCounts[event] += RogueRun_HasEvent(&replay, (enum RogueRaceEvent)event);
+			}
 		}
 		int opponents[ROGUE_OPPONENT_COUNT];
 		unsigned rival = RogueRun_RollOpponents(&run, opponents);
-		if (run.event == ROGUE_EVENT_MIRROR_MATCH)
+		if (RogueRun_HasEvent(&run, ROGUE_EVENT_MIRROR_MATCH))
 		{
 			CHECK(rival == 0 && RogueRun_OpponentCount(&run) == ROGUE_OPPONENT_COUNT);
 			for (unsigned i = 0; i < ROGUE_OPPONENT_COUNT; i++)
@@ -381,26 +443,31 @@ static void test_race_events(void)
 				CHECK(opponents[i] == run.character);
 			}
 		}
-		else if (run.event == ROGUE_EVENT_PENGUIN_YAY)
+		else if (RogueRun_HasEvent(&run, ROGUE_EVENT_PENGUIN_YAY))
 		{
 			CHECK(RogueRun_OpponentCount(&run) == 1 && rival == 1 && opponents[0] == PENTA_PENGUIN);
 			CHECK(RogueRun_DifficultyTier(&run) == ROGUE_MAX_DIFFICULTY_TIER);
 		}
 		else
 		{
-			CHECK(RogueRun_OpponentCount(&run) == ROGUE_OPPONENT_COUNT && rival == 0);
+			CHECK(RogueRun_OpponentCount(&run) == ROGUE_OPPONENT_COUNT && bit_count(rival) == 1);
 		}
 	}
+	CHECK(counts[ROGUE_EVENT_NONE] == 0 && stacked > 500);
 	CHECK(counts[ROGUE_EVENT_MIRROR_MATCH] > 550 && counts[ROGUE_EVENT_MIRROR_MATCH] < 760);
 	CHECK(counts[ROGUE_EVENT_PENGUIN_YAY] > 550 && counts[ROGUE_EVENT_PENGUIN_YAY] < 760);
 	CHECK(counts[ROGUE_EVENT_DISCO_NIGHT] > 3000 && counts[ROGUE_EVENT_DISCO_NIGHT] < 3550);
-	CHECK(counts[ROGUE_EVENT_MIRRORED_TRACK] > 260 && counts[ROGUE_EVENT_MIRRORED_TRACK] < 400);
+	CHECK(counts[ROGUE_EVENT_MIRRORED_TRACK] > 3000 && counts[ROGUE_EVENT_MIRRORED_TRACK] < 3550);
 	CHECK(counts[ROGUE_EVENT_INCREDIBLY_GASSY] > 3000 && counts[ROGUE_EVENT_INCREDIBLY_GASSY] < 3550);
-	CHECK(counts[ROGUE_EVENT_GOLDEN_CRATES] > 3000 && counts[ROGUE_EVENT_GOLDEN_CRATES] < 3550);
+	CHECK(counts[ROGUE_EVENT_GOLDEN_CRATES] > 2950 && counts[ROGUE_EVENT_GOLDEN_CRATES] < 3500);
 	CHECK(counts[ROGUE_EVENT_NITRO_VISION] > 1150 && counts[ROGUE_EVENT_NITRO_VISION] < 1470);
 	CHECK(counts[ROGUE_EVENT_TNT_DELIVERY] > 1750 && counts[ROGUE_EVENT_TNT_DELIVERY] < 2200);
-	CHECK(counts[ROGUE_EVENT_DOUBLE_TROUBLE] == 0 && doubleTrouble > 1150 && doubleTrouble < 1470);
+	CHECK(counts[ROGUE_EVENT_DOUBLE_TROUBLE] == 0);
 	CHECK(counts[ROGUE_EVENT_MASK_UP] > 550 && counts[ROGUE_EVENT_MASK_UP] < 760);
+	// Race 8: TNT Delivery has reached its 24% cap and Mirrored Track is at 40%.
+	CHECK(lateCounts[ROGUE_EVENT_TNT_DELIVERY] > 850 && lateCounts[ROGUE_EVENT_TNT_DELIVERY] < 1120);
+	CHECK(lateCounts[ROGUE_EVENT_MIRRORED_TRACK] > 1500 && lateCounts[ROGUE_EVENT_MIRRORED_TRACK] < 1780);
+	CHECK(lateCounts[ROGUE_EVENT_DISCO_NIGHT] > 150 && lateCounts[ROGUE_EVENT_DISCO_NIGHT] < 260);
 }
 
 static void test_event_payouts_and_checkpoint(void)
@@ -409,34 +476,38 @@ static void test_event_payouts_and_checkpoint(void)
 	uint8_t bytes[ROGUE_CHECKPOINT_SIZE];
 	RogueRun_Start(&run, 12345, PENTA_PENGUIN, tracks, COUNT(tracks));
 	CHECK(RogueRun_BeginRace(&run));
-	run.event = ROGUE_EVENT_GOLDEN_CRATES;
+	run.events = ROGUE_EVENT_BIT(ROGUE_EVENT_GOLDEN_CRATES);
 	run.goldenCrates = 3;
 	CHECK(RogueRun_FinishRace(&run, true, 100, 10) && run.wumpaBank == 30);
 	CHECK(RogueRun_LeaveShop(&run) && RogueRun_BeginRace(&run) && run.goldenCrates == 0);
-	run.event = ROGUE_EVENT_NITRO_VISION;
+	run.events = ROGUE_EVENT_BIT(ROGUE_EVENT_NITRO_VISION);
 	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
 	CHECK(RogueRun_DecodeCheckpoint(&restored, bytes, sizeof(bytes), tracks, COUNT(tracks)));
-	CHECK(restored.event == ROGUE_EVENT_NITRO_VISION && restored.wumpaBank == 30);
+	CHECK(restored.events == ROGUE_EVENT_BIT(ROGUE_EVENT_NITRO_VISION) && restored.wumpaBank == 30);
+	// Version 5 saves predate Nitro Vision.
 	bytes[4] = 5;
+	bytes[ROGUE_CHECKPOINT_V2_SIZE] = ROGUE_EVENT_NITRO_VISION;
 	CHECK(!RogueRun_DecodeCheckpoint(&restored, bytes, ROGUE_CHECKPOINT_V7_SIZE, tracks, COUNT(tracks)));
 	bytes[ROGUE_CHECKPOINT_V2_SIZE] = ROGUE_EVENT_INCREDIBLY_GASSY;
 	bytes[ROGUE_CHECKPOINT_V3_SIZE] = 15;
 	CHECK(RogueRun_DecodeCheckpoint(&restored, bytes, ROGUE_CHECKPOINT_V7_SIZE, tracks, COUNT(tracks)));
-	CHECK(restored.event == ROGUE_EVENT_INCREDIBLY_GASSY && restored.wumpaBank == 15);
-	restored.event = ROGUE_EVENT_MASK_UP;
+	CHECK(restored.events == ROGUE_EVENT_BIT(ROGUE_EVENT_INCREDIBLY_GASSY) && restored.wumpaBank == 15);
+	restored.events = ROGUE_EVENT_BIT(ROGUE_EVENT_MASK_UP);
 	CHECK(RogueRun_EncodeCheckpoint(&restored, bytes));
 	CHECK(RogueRun_DecodeCheckpoint(&restored, bytes, sizeof(bytes), tracks, COUNT(tracks)));
-	CHECK(restored.event == ROGUE_EVENT_MASK_UP);
+	CHECK(restored.events == ROGUE_EVENT_BIT(ROGUE_EVENT_MASK_UP));
+	// Version 6 saves predate Mask Up.
 	bytes[4] = 6;
+	bytes[ROGUE_CHECKPOINT_V2_SIZE] = ROGUE_EVENT_MASK_UP;
 	CHECK(!RogueRun_DecodeCheckpoint(&restored, bytes, ROGUE_CHECKPOINT_V7_SIZE, tracks, COUNT(tracks)));
 	CHECK(RogueRun_FinishRace(&run, true, 100, 2) && run.wumpaBank == 42);
 	CHECK(RogueRun_LeaveShop(&run) && RogueRun_BeginRace(&run));
-	run.event = ROGUE_EVENT_DOUBLE_TROUBLE;
+	run.events = ROGUE_EVENT_BIT(ROGUE_EVENT_DOUBLE_TROUBLE);
 	int opponents[ROGUE_OPPONENT_COUNT];
 	CHECK(RogueRun_RollOpponents(&run, opponents) == 3 && opponents[0] == PENTA_PENGUIN);
 	CHECK(RogueRun_FinishRace(&run, true, 100, 0) && run.wumpaBank == 57);
 	CHECK(RogueRun_LeaveShop(&run) && RogueRun_BeginRace(&run));
-	run.event = ROGUE_EVENT_GOLDEN_CRATES;
+	run.events = ROGUE_EVENT_BIT(ROGUE_EVENT_GOLDEN_CRATES) | ROGUE_EVENT_BIT(ROGUE_EVENT_TNT_DELIVERY);
 	run.goldenCrates = 1;
 	CHECK(RogueRun_FinishRace(&run, false, 100, 2) && run.wumpaBank == 59);
 }
@@ -461,23 +532,28 @@ static void test_bounty_stats_and_extra_life(void)
 	run.rewards[0] = ROGUE_UPGRADE_RIVAL_BOUNTY;
 	CHECK(RogueRun_BuyUpgrade(&run, 0));
 	CHECK(RogueRun_UpgradePrice(ROGUE_UPGRADE_EXTRA_LIFE) == 30);
+	CHECK(RogueRun_OfferPrice(&run, ROGUE_UPGRADE_EXTRA_LIFE) == 40);
 	CHECK(RogueRun_BountyWumpaBonus(&run) == 4);
 	struct RogueEffects effects = RogueRun_UpgradeEffects(&run);
 	CHECK(effects.accelerationPercent == 10 && effects.handlingPercent == 10 && effects.topSpeedPercent == 5);
 	CHECK(effects.finishWumpaBonus == 4);
 	CHECK(RogueRun_LeaveShop(&run) && RogueRun_BeginRace(&run));
 	uint8_t bytes[ROGUE_CHECKPOINT_SIZE];
-	run.event = ROGUE_EVENT_INCREDIBLY_GASSY;
+	run.events = ROGUE_EVENT_BIT(ROGUE_EVENT_INCREDIBLY_GASSY);
 	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
 	CHECK(RogueRun_DecodeCheckpoint(&restored, bytes, sizeof(bytes), tracks, COUNT(tracks)));
-	CHECK(restored.event == ROGUE_EVENT_INCREDIBLY_GASSY && restored.upgradeRanks[ROGUE_UPGRADE_EXTRA_LIFE] == 1);
-	CHECK(!RogueRun_CanTakeShortcuts(&restored));
+	CHECK(restored.events == ROGUE_EVENT_BIT(ROGUE_EVENT_INCREDIBLY_GASSY) && restored.upgradeRanks[ROGUE_UPGRADE_EXTRA_LIFE] == 1);
+	CHECK(RogueRun_CanTakeShortcuts(&restored));
 	uint32_t bank = restored.wumpaBank;
 	CHECK(RogueRun_FinishRace(&restored, false, 1500, 8));
 	CHECK(restored.phase == ROGUE_REWARD && restored.lastRaceProtected && restored.rewardCount == 0);
 	CHECK(restored.wumpaBank == bank + 12 && restored.wins == 9 && restored.protectedLosses == 1);
 	CHECK(!RogueRun_CanTakeShortcuts(&restored));
 	CHECK(restored.upgradeRanks[ROGUE_UPGRADE_EXTRA_LIFE] == 0 && restored.protectedLossTimeMs == 1500);
+	CHECK(RogueRun_OfferPrice(&restored, ROGUE_UPGRADE_EXTRA_LIFE) == 40);
+	restored.upgradeRanks[ROGUE_UPGRADE_EXTRA_LIFE] = 1;
+	CHECK(RogueRun_OfferPrice(&restored, ROGUE_UPGRADE_EXTRA_LIFE) == 50);
+	restored.upgradeRanks[ROGUE_UPGRADE_EXTRA_LIFE] = 0;
 	CHECK(!RogueRun_FinishRace(&restored, false, 1500, 8));
 	CHECK(RogueRun_LeaveShop(&restored) && RogueRun_BeginRace(&restored));
 	CHECK(RogueRun_CanTakeShortcuts(&restored));
@@ -605,8 +681,8 @@ int main(void)
 	test_rewards();
 	test_wumpa_shop();
 	test_late_win_bonus();
+	test_scaling();
 	test_opponents();
-	test_late_rivals();
 	test_race_events();
 	test_event_payouts_and_checkpoint();
 	test_shop_rerolls_and_engine();

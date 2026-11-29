@@ -290,7 +290,7 @@ int RB_CrateWeapon_ThCollide(struct Thread *crateThread, struct Thread *collidin
 int RB_CrateWeapon_LInC(struct Instance *crateInst, struct Thread *collidingTh, struct ScratchpadStruct *sps)
 {
 #ifdef CTR_NATIVE
-	if (RogueGame_IsNitroVision() && crateInst->model->id == PU_EXPLOSIVE_CRATE)
+	if (RogueGame_HasTrackNitros() && crateInst->model->id == PU_EXPLOSIVE_CRATE)
 	{
 		RogueGame_TriggerNitroCrate(crateInst, collidingTh);
 		return 2;
@@ -435,7 +435,7 @@ int RB_CrateFruit_ThCollide(struct Thread *crateThread, struct Thread *colliding
 int RB_CrateFruit_LInC(struct Instance *crateInst, struct Thread *collidingTh, struct ScratchpadStruct *sps)
 {
 #ifdef CTR_NATIVE
-	if (RogueGame_IsNitroVision() && crateInst->model->id == PU_EXPLOSIVE_CRATE)
+	if (RogueGame_HasTrackNitros() && crateInst->model->id == PU_EXPLOSIVE_CRATE)
 	{
 		RogueGame_TriggerNitroCrate(crateInst, collidingTh);
 		return 2;

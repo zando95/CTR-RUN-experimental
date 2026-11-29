@@ -303,12 +303,17 @@ int RogueGame_EngineClass(const struct Driver *driver, int stockEngine)
 
 bool RogueGame_IsNitroVision(void)
 {
-	return rogueRun.phase == ROGUE_RACE && rogueRun.event == ROGUE_EVENT_NITRO_VISION;
+	return rogueRun.phase == ROGUE_RACE && RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_NITRO_VISION);
+}
+
+bool RogueGame_HasTrackNitros(void)
+{
+	return RogueRun_NitroPercent(&rogueRun) > 0;
 }
 
 bool RogueGame_IsMaskUp(void)
 {
-	return rogueRun.phase == ROGUE_RACE && rogueRun.event == ROGUE_EVENT_MASK_UP;
+	return rogueRun.phase == ROGUE_RACE && RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_MASK_UP);
 }
 
 void RogueGame_QueueBotCrateItem(const struct Driver *bot)
@@ -335,29 +340,36 @@ bool RogueGame_BotMaskProtects(const struct Driver *bot)
 
 void RogueGame_ApplyTrackCrates(struct InstDef *definitions, int count)
 {
-	if (RogueGame_IsNitroVision())
+	unsigned nitroPercent = RogueRun_NitroPercent(&rogueRun);
+	struct Model *nitro = GAME_TRACKER->modelPtr[PU_EXPLOSIVE_CRATE];
+	if (nitroPercent > 0 && nitro != NULL)
 	{
-		struct Model *nitro = GAME_TRACKER->modelPtr[PU_EXPLOSIVE_CRATE];
-		for (int i = 0; i < count && nitro != NULL; i++)
+		uint32_t rng = rogueRun.seed ^ (UINT32_C(0x7f4a7c15) * (uint32_t)RogueRun_RaceNumber(&rogueRun));
+		for (int i = 0; i < count; i++)
 		{
 			struct Instance *crate = definitions[i].ptrInstance;
 			int model = definitions[i].model->id;
-			if (crate != NULL && (model == PU_FRUIT_CRATE || model == PU_RANDOM_CRATE))
+			if (crate == NULL || (model != PU_FRUIT_CRATE && model != PU_RANDOM_CRATE))
+			{
+				continue;
+			}
+			rng = rng * UINT32_C(1664525) + UINT32_C(1013904223);
+			if ((rng >> 16) % 100 < nitroPercent)
 			{
 				crate->model = nitro;
 			}
 		}
-		return;
 	}
-	if (rogueRun.phase != ROGUE_RACE || rogueRun.event != ROGUE_EVENT_GOLDEN_CRATES)
+	memset(rogueGoldenCrates, 0, sizeof(rogueGoldenCrates));
+	if (rogueRun.phase != ROGUE_RACE || !RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_GOLDEN_CRATES))
 	{
 		return;
 	}
-	memset(rogueGoldenCrates, 0, sizeof(rogueGoldenCrates));
 	unsigned fruitCrates = 0;
 	for (int i = 0; i < count; i++)
 	{
-		if (definitions[i].model->id == PU_FRUIT_CRATE && definitions[i].ptrInstance != NULL)
+		struct Instance *crate = definitions[i].ptrInstance;
+		if (crate != NULL && crate->model != NULL && crate->model->id == PU_FRUIT_CRATE)
 		{
 			fruitCrates++;
 		}
@@ -372,7 +384,7 @@ void RogueGame_ApplyTrackCrates(struct InstDef *definitions, int count)
 	for (int i = 0; i < count; i++)
 	{
 		struct Instance *crate = definitions[i].ptrInstance;
-		if (definitions[i].model->id == PU_FRUIT_CRATE && crate != NULL)
+		if (crate != NULL && crate->model != NULL && crate->model->id == PU_FRUIT_CRATE)
 		{
 			for (unsigned pick = 0; pick < picks; pick++)
 			{
@@ -391,7 +403,7 @@ void RogueGame_ApplyTrackCrates(struct InstDef *definitions, int count)
 
 void RogueGame_ClaimGoldenCrate(struct Instance *crate, const struct Driver *driver)
 {
-	if (driver == NULL || !RogueGame_IsPlayerRacing(driver) || rogueRun.event != ROGUE_EVENT_GOLDEN_CRATES)
+	if (driver == NULL || !RogueGame_IsPlayerRacing(driver) || !RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_GOLDEN_CRATES))
 	{
 		return;
 	}
@@ -470,7 +482,7 @@ void RogueGame_UpdateRaceEvent(void)
 		}
 	}
 	enum { DELIVERY_INTERVAL_MS = 8000 };
-	if (rogueRun.phase != ROGUE_RACE || rogueRun.event != ROGUE_EVENT_TNT_DELIVERY ||
+	if (rogueRun.phase != ROGUE_RACE || !RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_TNT_DELIVERY) ||
 	    (GAME_TRACKER->gameMode1 & (START_OF_RACE | END_OF_RACE | PAUSE_ALL)) != 0 ||
 	    GAME_TRACKER->elapsedEventTime < DELIVERY_INTERVAL_MS)
 	{
@@ -513,7 +525,7 @@ void RogueGame_ApplyDriverStats(struct Driver *driver)
 
 bool RogueGame_HasUnlimitedBoost(void)
 {
-	return rogueRun.phase == ROGUE_RACE && rogueRun.event == ROGUE_EVENT_INCREDIBLY_GASSY;
+	return rogueRun.phase == ROGUE_RACE && RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_INCREDIBLY_GASSY);
 }
 
 void RogueGame_SustainBoost(struct Driver *driver)
@@ -687,17 +699,22 @@ unsigned RogueGame_OpponentCount(void)
 
 bool RogueGame_IsPenguinDuel(void)
 {
-	return rogueRun.phase == ROGUE_RACE && rogueRun.event == ROGUE_EVENT_PENGUIN_YAY;
+	return rogueRun.phase == ROGUE_RACE && RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_PENGUIN_YAY);
 }
 
 bool RogueGame_IsMirroredTrack(void)
 {
-	return RogueGame_IsActive() && GAME_TRACKER->levelID != MAIN_MENU_LEVEL && rogueRun.event == ROGUE_EVENT_MIRRORED_TRACK;
+	return RogueGame_IsActive() && GAME_TRACKER->levelID != MAIN_MENU_LEVEL && RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_MIRRORED_TRACK);
 }
 
 bool RogueGame_HasAdvancedBots(void)
 {
-	return rogueRun.phase == ROGUE_RACE && rogueRun.wins >= ROGUE_LATE_RACE_WINS;
+	return RogueRun_HasAdvancedBots(&rogueRun);
+}
+
+unsigned RogueGame_BotHeadStartMs(void)
+{
+	return RogueRun_HeadStartMs(&rogueRun);
 }
 
 bool RogueGame_CanTakeShortcuts(void)
@@ -719,12 +736,32 @@ char *RogueGame_RaceEventName(void)
 	    [ROGUE_EVENT_DOUBLE_TROUBLE] = "DOUBLE TROUBLE",
 	    [ROGUE_EVENT_MASK_UP] = "MASK UP",
 	};
-	return RogueGame_IsActive() ? names[rogueRun.event] : NULL;
+	static char joined[96];
+	if (!RogueGame_IsActive())
+	{
+		return NULL;
+	}
+	size_t length = 0;
+	joined[0] = '\0';
+	for (unsigned event = ROGUE_EVENT_NONE + 1; event < ROGUE_EVENT_COUNT; event++)
+	{
+		if (!RogueRun_HasEvent(&rogueRun, (enum RogueRaceEvent)event))
+		{
+			continue;
+		}
+		int written = snprintf(joined + length, sizeof(joined) - length, "%s%s", length != 0 ? " / " : "", names[event]);
+		if (written < 0 || (size_t)written >= sizeof(joined) - length)
+		{
+			break;
+		}
+		length += (size_t)written;
+	}
+	return length != 0 ? joined : NULL;
 }
 
 int RogueGame_KartPaintSlot(const struct Instance *inst)
 {
-	if (rogueRun.phase != ROGUE_RACE || rogueRun.event != ROGUE_EVENT_DISCO_NIGHT ||
+	if (rogueRun.phase != ROGUE_RACE || !RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_DISCO_NIGHT) ||
 	    inst->thread == NULL ||
 	    (inst->thread->modelIndex != DYNAMIC_PLAYER && inst->thread->modelIndex != DYNAMIC_ROBOT_CAR))
 	{
@@ -1510,7 +1547,7 @@ static void RogueGame_DrawTerminal(u32 pressed)
 		name = GAME_LEVEL_METADATA[rogueRun.currentTrack].name_LNG;
 		RogueGame_DrawStatusEffect("LAST TRACK", GAME_LANGUAGE_STRINGS[name], 92, WHITE);
 		snprintf(value, sizeof(value), "%u OF %u", rogueLastPlacement,
-		         rogueRun.event == ROGUE_EVENT_PENGUIN_YAY ? 2u : ROGUE_OPPONENT_COUNT + 1u);
+		         RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_PENGUIN_YAY) ? 2u : ROGUE_OPPONENT_COUNT + 1u);
 		RogueGame_DrawStatusEffect("FINAL PLACEMENT", value, 106, WHITE);
 		uint64_t seconds = rogueRun.raceTimeMs / 1000;
 		snprintf(value, sizeof(value), "%llu:%02u", (unsigned long long)(seconds / 60), (unsigned)(seconds % 60));
@@ -1662,7 +1699,7 @@ void RogueGame_DrawResults(void)
 			int y = 82 + 14 * i;
 			int color = i == rogueRewardChoice ? ORANGE : WHITE;
 			DecalFont_DrawLine(RogueUpgrades[id].name, left, y, FONT_SMALL, color);
-			snprintf(label, sizeof(label), "%u WUMPA", RogueRun_UpgradePrice(id));
+			snprintf(label, sizeof(label), "%u WUMPA", RogueRun_OfferPrice(&rogueRun, id));
 			DecalFont_DrawLine(label, right, y, FONT_SMALL, JUSTIFY_RIGHT | color);
 		}
 		uint64_t rerollPrice = RogueRun_RerollPrice(&rogueRun);
@@ -1685,7 +1722,7 @@ void RogueGame_DrawResults(void)
 				DecalFont_DrawMultiLine(RogueUpgrades[id].description, SCREEN_WIDTH / 2, 151, right - left,
 				                        FONT_SMALL, JUSTIFY_CENTER | WHITE);
 			}
-			prompt = rogueRun.wumpaBank >= RogueRun_UpgradePrice(id) ? "CONFIRM TO BUY" : "NOT ENOUGH WUMPA";
+			prompt = rogueRun.wumpaBank >= RogueRun_OfferPrice(&rogueRun, id) ? "CONFIRM TO BUY" : "NOT ENOUGH WUMPA";
 		}
 		else if (!rogueRun.lastRaceProtected && rogueRewardChoice == rerollRow)
 		{

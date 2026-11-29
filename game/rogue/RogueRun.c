@@ -33,6 +33,40 @@ const struct RogueUpgrade RogueUpgrades[ROGUE_UPGRADE_COUNT] = {
     [ROGUE_UPGRADE_WALL_INSURANCE] = {"RESERVE INSURANCE", 1, {0}, "FIRST BOOSTED WALL HIT EACH RACE KEEPS FIRE AND 25% RESERVES", .rarity = ROGUE_LEGENDARY, .priceOverride = 100},
 };
 
+// Test-build values: every scaling starts at race 1 so a single run shows all of it.
+const struct RogueScaling RogueScaling = {
+    .cpuDifficultyStart = 240,
+    .cpuDifficultyFastStep = 20,
+    .cpuDifficultyFastLimit = 320,
+    .cpuDifficultySlowStep = 5,
+    // The AI blend stores 16-bit parameters; stay far below where they would wrap.
+    .cpuDifficultyMax = 2000,
+    .rivalsPerRace = 1,
+    .oxideRivalWeight = 1,
+    .otherRivalWeight = 5,
+    .oxideCoinStepPercent = 10,
+    .oxideCoinMaxPercent = 50,
+    .headStartStepMs = 500,
+    // The full traffic-light countdown.
+    .headStartMaxMs = 0xf00,
+    .nitroStepPercent = 5,
+    .advancedBotsRace = 1,
+    .extraLifePriceStep = 10,
+    .events =
+        {
+            [ROGUE_EVENT_MIRROR_MATCH] = {1, 0, 1},
+            [ROGUE_EVENT_PENGUIN_YAY] = {1, 0, 1},
+            [ROGUE_EVENT_DISCO_NIGHT] = {5, 0, 5},
+            [ROGUE_EVENT_MIRRORED_TRACK] = {5, 5, 50},
+            [ROGUE_EVENT_INCREDIBLY_GASSY] = {5, 0, 5},
+            [ROGUE_EVENT_GOLDEN_CRATES] = {5, 0, 5},
+            [ROGUE_EVENT_NITRO_VISION] = {2, 0, 2},
+            [ROGUE_EVENT_TNT_DELIVERY] = {3, 3, 24},
+            [ROGUE_EVENT_DOUBLE_TROUBLE] = {0, 0, 0},
+            [ROGUE_EVENT_MASK_UP] = {1, 0, 1},
+        },
+};
+
 void RogueRun_Reset(struct RogueRun *run)
 {
 	*run = (struct RogueRun){.currentTrack = -1};
@@ -102,32 +136,58 @@ bool RogueRun_BeginRace(struct RogueRun *run)
 	}
 	run->currentTrack = tracks[RogueRun_RandomBelow(run, count)];
 	run->tracksRemaining &= ~(UINT32_C(1) << run->currentTrack);
-	// Keep the event roll on a separate stream so ordinary race and reward draws retain their seeds.
-	uint64_t previousRaces = (uint64_t)run->wins + run->protectedLosses;
-	struct RogueRun eventRandom = {.rng = run->seed ^ (UINT32_C(0xa511e9b3) * (uint32_t)(previousRaces + 1))};
-	// Two 100-slot bands preserve the older events. Slot 10 keeps seed 20 as a Mirror Track test.
-	unsigned eventSlot = RogueRun_RandomBelow(&eventRandom, 200);
-	unsigned roll = eventSlot % 100;
-	run->event = roll == 0 ? ROGUE_EVENT_MIRROR_MATCH :
-	             roll == 1 ? ROGUE_EVENT_PENGUIN_YAY :
-	             roll < 7 ? ROGUE_EVENT_DISCO_NIGHT :
-	             eventSlot == 10 ? ROGUE_EVENT_MIRRORED_TRACK :
-	             eventSlot >= 190 ? ROGUE_EVENT_INCREDIBLY_GASSY :
-	             eventSlot == 35 || eventSlot == 36 ? ROGUE_EVENT_MASK_UP :
-	             eventSlot < 10 || eventSlot > 34 ? ROGUE_EVENT_NONE :
-	             eventSlot <= 20 ? ROGUE_EVENT_GOLDEN_CRATES :
-	             eventSlot <= 24 ? ROGUE_EVENT_NITRO_VISION :
-	             eventSlot <= 30 ? ROGUE_EVENT_TNT_DELIVERY :
-	             previousRaces >= ROGUE_LATE_RACE_WINS ? ROGUE_EVENT_DOUBLE_TROUBLE : ROGUE_EVENT_NONE;
+	// Keep the event rolls on a separate stream so ordinary race and reward draws retain their seeds.
+	uint64_t raceNumber = RogueRun_RaceNumber(run);
+	struct RogueRun eventRandom = {.rng = run->seed ^ (UINT32_C(0xa511e9b3) * (uint32_t)raceNumber)};
+	uint32_t events = 0;
+	for (unsigned event = ROGUE_EVENT_NONE + 1; event < ROGUE_EVENT_COUNT; event++)
+	{
+		if (RogueRun_RandomBelow(&eventRandom, 100) < RogueRun_EventChance((enum RogueRaceEvent)event, raceNumber))
+		{
+			events |= ROGUE_EVENT_BIT(event);
+		}
+	}
+	// Each of these replaces the whole grid.
+	const uint32_t gridEvents = ROGUE_EVENT_BIT(ROGUE_EVENT_MIRROR_MATCH) | ROGUE_EVENT_BIT(ROGUE_EVENT_PENGUIN_YAY) |
+	                            ROGUE_EVENT_BIT(ROGUE_EVENT_DOUBLE_TROUBLE);
+	for (uint32_t grid = events & gridEvents; (grid & (grid - 1)) != 0; grid = events & gridEvents)
+	{
+		unsigned drop = RogueRun_RandomBelow(&eventRandom, 2);
+		uint32_t lowest = grid & (~grid + 1);
+		events &= ~(drop == 0 ? lowest : grid & ~lowest);
+	}
+	// Nitro Vision has already turned every crate into a Nitro.
+	if ((events & ROGUE_EVENT_BIT(ROGUE_EVENT_NITRO_VISION)) != 0)
+	{
+		events &= ~(ROGUE_EVENT_BIT(ROGUE_EVENT_GOLDEN_CRATES) | ROGUE_EVENT_BIT(ROGUE_EVENT_MASK_UP));
+	}
+	run->events = events;
 	run->lastRaceProtected = false;
 	run->goldenCrates = 0;
 	run->phase = ROGUE_RACE;
 	return true;
 }
 
+uint64_t RogueRun_RaceNumber(const struct RogueRun *run)
+{
+	return (uint64_t)run->wins + run->protectedLosses + 1;
+}
+
+static unsigned RogueRun_ScaledPercent(uint64_t raceNumber, unsigned base, unsigned step, unsigned max)
+{
+	uint64_t percent = base + (raceNumber - 1) * step;
+	return percent > max ? max : (unsigned)percent;
+}
+
+unsigned RogueRun_EventChance(enum RogueRaceEvent event, uint64_t raceNumber)
+{
+	const struct RogueEventChance *chance = &RogueScaling.events[event];
+	return RogueRun_ScaledPercent(raceNumber, chance->basePercent, chance->stepPercent, chance->maxPercent);
+}
+
 unsigned RogueRun_DifficultyTier(const struct RogueRun *run)
 {
-	if (run->event == ROGUE_EVENT_PENGUIN_YAY || run->wins >= ROGUE_MAX_DIFFICULTY_TIER)
+	if (RogueRun_HasEvent(run, ROGUE_EVENT_PENGUIN_YAY) || run->wins >= ROGUE_MAX_DIFFICULTY_TIER)
 	{
 		return ROGUE_MAX_DIFFICULTY_TIER;
 	}
@@ -136,69 +196,79 @@ unsigned RogueRun_DifficultyTier(const struct RogueRun *run)
 
 int RogueRun_CpuDifficulty(const struct RogueRun *run, int difficulty, int maxDifficulty)
 {
-	if (run->phase != ROGUE_RACE || difficulty >= maxDifficulty)
+	(void)maxDifficulty;
+	if (run->phase != ROGUE_RACE)
 	{
 		return difficulty;
 	}
-	if (run->event == ROGUE_EVENT_PENGUIN_YAY)
-	{
-		return maxDifficulty;
-	}
-
-	// Increase the retail easy-to-hard blend gradually, independent of rival spawns.
-	const int step = 12;
-	int room = maxDifficulty - difficulty;
-	if (run->wins > (unsigned)(room / step))
-	{
-		return maxDifficulty;
-	}
-	int increase = (int)run->wins * step + RogueRun_UpgradeEffects(run).extraBotDifficulty;
-	return increase < room ? difficulty + increase : maxDifficulty;
+	const struct RogueScaling *scaling = &RogueScaling;
+	uint64_t steps = RogueRun_RaceNumber(run) - 1;
+	uint64_t fastSteps = (uint64_t)(scaling->cpuDifficultyFastLimit - scaling->cpuDifficultyStart) / scaling->cpuDifficultyFastStep;
+	uint64_t scaled = steps <= fastSteps ? scaling->cpuDifficultyStart + steps * scaling->cpuDifficultyFastStep :
+	                                       scaling->cpuDifficultyFastLimit + (steps - fastSteps) * scaling->cpuDifficultySlowStep;
+	scaled += RogueRun_UpgradeEffects(run).extraBotDifficulty;
+	return scaled > (uint64_t)scaling->cpuDifficultyMax ? scaling->cpuDifficultyMax : (int)scaled;
 }
 
 bool RogueRun_CanTakeShortcuts(const struct RogueRun *run)
 {
-	return run->phase == ROGUE_RACE && (uint64_t)run->wins + run->protectedLosses >= ROGUE_SHORTCUT_UNLOCK_RACES;
+	return run->phase == ROGUE_RACE && RogueRun_RaceNumber(run) >= RogueScaling.advancedBotsRace;
+}
+
+bool RogueRun_HasAdvancedBots(const struct RogueRun *run)
+{
+	return RogueRun_CanTakeShortcuts(run);
+}
+
+unsigned RogueRun_RivalCount(uint64_t raceNumber)
+{
+	uint64_t rivals = raceNumber * RogueScaling.rivalsPerRace;
+	return rivals > ROGUE_OPPONENT_COUNT ? ROGUE_OPPONENT_COUNT : (unsigned)rivals;
+}
+
+unsigned RogueRun_OxideCoinPercent(uint64_t raceNumber)
+{
+	uint64_t perRace = RogueScaling.rivalsPerRace;
+	uint64_t fullFieldRace = perRace == 0 ? UINT64_MAX : (ROGUE_OPPONENT_COUNT + perRace - 1) / perRace;
+	if (raceNumber <= fullFieldRace)
+	{
+		return 0;
+	}
+	return RogueRun_ScaledPercent(raceNumber - fullFieldRace, RogueScaling.oxideCoinStepPercent, RogueScaling.oxideCoinStepPercent,
+	                              RogueScaling.oxideCoinMaxPercent);
+}
+
+unsigned RogueRun_HeadStartMs(const struct RogueRun *run)
+{
+	if (run->phase != ROGUE_RACE)
+	{
+		return 0;
+	}
+	uint64_t ms = (RogueRun_RaceNumber(run) - 1) * RogueScaling.headStartStepMs;
+	return ms > RogueScaling.headStartMaxMs ? RogueScaling.headStartMaxMs : (unsigned)ms;
+}
+
+unsigned RogueRun_NitroPercent(const struct RogueRun *run)
+{
+	if (run->phase != ROGUE_RACE)
+	{
+		return 0;
+	}
+	if (RogueRun_HasEvent(run, ROGUE_EVENT_NITRO_VISION))
+	{
+		return 100;
+	}
+	return RogueRun_ScaledPercent(RogueRun_RaceNumber(run), 0, RogueScaling.nitroStepPercent, 100);
 }
 
 unsigned RogueRun_OpponentCount(const struct RogueRun *run)
 {
-	return run->event == ROGUE_EVENT_PENGUIN_YAY ? 1 : ROGUE_OPPONENT_COUNT;
-}
-
-static void RogueRun_FitDoubleRivalModels(const struct RogueRun *run, int opponents[ROGUE_OPPONENT_COUNT])
-{
-	if (run->character <= PURA)
-	{
-		return;
-	}
-	// A guest player's pack may need a standalone Pura. Limit the grid to three extra models.
-	unsigned present = 0;
-	for (unsigned i = 0; i < ROGUE_OPPONENT_COUNT; i++)
-	{
-		present |= 1u << opponents[i];
-	}
-	if ((present & (1u << PURA)) != 0)
-	{
-		for (unsigned i = 0; i < ROGUE_OPPONENT_COUNT; i++)
-		{
-			if (opponents[i] == N_TROPY)
-			{
-				int replacement = CRASH_BANDICOOT;
-				while (present & (1u << replacement))
-				{
-					replacement++;
-				}
-				opponents[i] = replacement;
-				break;
-			}
-		}
-	}
+	return RogueRun_HasEvent(run, ROGUE_EVENT_PENGUIN_YAY) ? 1 : ROGUE_OPPONENT_COUNT;
 }
 
 unsigned RogueRun_RollOpponents(const struct RogueRun *run, int opponents[ROGUE_OPPONENT_COUNT])
 {
-	if (run->event == ROGUE_EVENT_MIRROR_MATCH)
+	if (RogueRun_HasEvent(run, ROGUE_EVENT_MIRROR_MATCH))
 	{
 		for (unsigned i = 0; i < ROGUE_OPPONENT_COUNT; i++)
 		{
@@ -206,15 +276,14 @@ unsigned RogueRun_RollOpponents(const struct RogueRun *run, int opponents[ROGUE_
 		}
 		return 0;
 	}
-	if (run->event == ROGUE_EVENT_PENGUIN_YAY)
+	if (RogueRun_HasEvent(run, ROGUE_EVENT_PENGUIN_YAY))
 	{
 		opponents[0] = PENTA_PENGUIN;
 		return 1;
 	}
-	static const int bosses[] = {RIPPER_ROO, PAPU_PAPU, KOMODO_JOE, PINSTRIPE, FAKE_CRASH, PENTA_PENGUIN};
-	unsigned tier = RogueRun_DifficultyTier(run);
+	uint64_t raceNumber = RogueRun_RaceNumber(run);
 	// Derive a separate stream so grid draws leave track and reward draws alone.
-	struct RogueRun grid = {.rng = run->seed ^ (UINT32_C(0x9e3779b9) * (1u + run->wins))};
+	struct RogueRun grid = {.rng = run->seed ^ (UINT32_C(0x9e3779b9) * (uint32_t)raceNumber)};
 	int pool[8 + 1];
 	unsigned count = 0;
 	for (int racer = CRASH_BANDICOOT; racer <= PURA; racer++)
@@ -234,62 +303,100 @@ unsigned RogueRun_RollOpponents(const struct RogueRun *run, int opponents[ROGUE_
 		opponents[i] = pool[pick];
 		pool[pick] = pool[--count];
 	}
-	if (run->event == ROGUE_EVENT_DOUBLE_TROUBLE)
+	if (RogueRun_HasEvent(run, ROGUE_EVENT_DOUBLE_TROUBLE))
 	{
 		opponents[0] = PENTA_PENGUIN;
 		opponents[1] = NITROS_OXIDE;
-		RogueRun_FitDoubleRivalModels(run, opponents);
 		return (1u << 0) | (1u << 1);
 	}
-	if (tier == 0 || RogueRun_RandomBelow(&grid, ROGUE_MAX_DIFFICULTY_TIER) >= tier)
+
+	static const int rivals[] = {RIPPER_ROO, PAPU_PAPU, KOMODO_JOE, PINSTRIPE, FAKE_CRASH, PENTA_PENGUIN, NITROS_OXIDE};
+	int candidates[ROGUE_OPPONENT_COUNT];
+	unsigned weights[ROGUE_OPPONENT_COUNT];
+	unsigned candidateCount = 0;
+	bool playerIsRival = false;
+	for (unsigned i = 0; i < sizeof(rivals) / sizeof(rivals[0]); i++)
 	{
-		return 0;
+		if (rivals[i] == run->character)
+		{
+			playerIsRival = true;
+			continue;
+		}
+		candidates[candidateCount] = rivals[i];
+		weights[candidateCount] = rivals[i] == NITROS_OXIDE ? RogueScaling.oxideRivalWeight : RogueScaling.otherRivalWeight;
+		candidateCount++;
 	}
-	if (run->wins >= ROGUE_LATE_RACE_WINS)
+
+	unsigned wanted = RogueRun_RivalCount(raceNumber);
+	int picks[ROGUE_OPPONENT_COUNT];
+	unsigned pickCount = 0;
+	while (pickCount < wanted && candidateCount > 0)
 	{
-		unsigned mask = 0;
-		// Roll independently so both rivals can occupy the grid together.
-		if (run->character != PENTA_PENGUIN && RogueRun_RandomBelow(&grid, 100) < 35)
+		unsigned totalWeight = 0;
+		for (unsigned i = 0; i < candidateCount; i++)
 		{
-			unsigned slot = RogueRun_RandomBelow(&grid, ROGUE_OPPONENT_COUNT);
-			opponents[slot] = PENTA_PENGUIN;
-			mask |= 1u << slot;
+			totalWeight += weights[i];
 		}
-		if (run->character != NITROS_OXIDE && RogueRun_RandomBelow(&grid, 100) < 15)
+		unsigned roll = RogueRun_RandomBelow(&grid, totalWeight);
+		unsigned choice = 0;
+		while (roll >= weights[choice])
 		{
-			unsigned slot;
-			do
-			{
-				slot = RogueRun_RandomBelow(&grid, ROGUE_OPPONENT_COUNT);
-			} while (mask & (1u << slot));
-			opponents[slot] = NITROS_OXIDE;
-			mask |= 1u << slot;
+			roll -= weights[choice++];
 		}
-		if (mask != 0)
+		picks[pickCount++] = candidates[choice];
+		candidateCount--;
+		candidates[choice] = candidates[candidateCount];
+		weights[choice] = weights[candidateCount];
+	}
+	// A rival the player is driving joins as a clone once every other rival is in.
+	if (pickCount < wanted && playerIsRival)
+	{
+		picks[pickCount++] = run->character;
+	}
+
+	unsigned slots[ROGUE_OPPONENT_COUNT];
+	for (unsigned i = 0; i < ROGUE_OPPONENT_COUNT; i++)
+	{
+		slots[i] = i;
+	}
+	unsigned mask = 0;
+	for (unsigned i = 0; i < pickCount; i++)
+	{
+		unsigned j = i + RogueRun_RandomBelow(&grid, ROGUE_OPPONENT_COUNT - i);
+		unsigned slot = slots[j];
+		slots[j] = slots[i];
+		slots[i] = slot;
+		opponents[slot] = picks[i];
+		mask |= 1u << slot;
+	}
+
+	// Once the field is all rivals, each heads swaps another rival for Oxide, until tails or seven Oxides.
+	unsigned coin = RogueRun_OxideCoinPercent(raceNumber);
+	if (coin > 0)
+	{
+		for (;;)
 		{
-			if ((mask & (mask - 1)) != 0)
+			unsigned others = 0;
+			for (unsigned i = 0; i < pickCount; i++)
 			{
-				RogueRun_FitDoubleRivalModels(run, opponents);
+				others += opponents[slots[i]] != NITROS_OXIDE;
 			}
-			return mask;
+			if (others == 0 || RogueRun_RandomBelow(&grid, 100) >= coin)
+			{
+				break;
+			}
+			unsigned target = RogueRun_RandomBelow(&grid, others);
+			for (unsigned i = 0; i < pickCount; i++)
+			{
+				if (opponents[slots[i]] != NITROS_OXIDE && target-- == 0)
+				{
+					opponents[slots[i]] = NITROS_OXIDE;
+					break;
+				}
+			}
 		}
 	}
-	int rival;
-	if (run->wins < ROGUE_LATE_RACE_WINS && tier == ROGUE_MAX_DIFFICULTY_TIER &&
-	    run->character != NITROS_OXIDE && RogueRun_RandomBelow(&grid, 32) == 0)
-	{
-		rival = NITROS_OXIDE;
-	}
-	else
-	{
-		do
-		{
-			rival = bosses[RogueRun_RandomBelow(&grid, sizeof(bosses) / sizeof(bosses[0]))];
-		} while (rival == run->character || (run->wins >= ROGUE_LATE_RACE_WINS && rival == PENTA_PENGUIN));
-	}
-	int slot = RogueRun_RandomBelow(&grid, ROGUE_OPPONENT_COUNT);
-	opponents[slot] = rival;
-	return 1u << slot;
+	return mask;
 }
 
 static unsigned RogueRun_RewardWeight(enum RogueUpgradeId id)
@@ -342,16 +449,21 @@ unsigned RogueRun_WinWumpaBonus(uint64_t raceNumber)
 
 unsigned RogueRun_RaceWinWumpaBonus(const struct RogueRun *run)
 {
-	return run->event == ROGUE_EVENT_NITRO_VISION ? 10 : RogueRun_WinWumpaBonus((uint64_t)run->wins + run->protectedLosses);
+	return RogueRun_HasEvent(run, ROGUE_EVENT_NITRO_VISION) ? 10 : RogueRun_WinWumpaBonus((uint64_t)run->wins + run->protectedLosses);
 }
 
 unsigned RogueRun_EventWumpaBonus(const struct RogueRun *run)
 {
-	if (run->event == ROGUE_EVENT_GOLDEN_CRATES)
+	unsigned bonus = 0;
+	if (RogueRun_HasEvent(run, ROGUE_EVENT_GOLDEN_CRATES))
 	{
-		return run->goldenCrates * 5;
+		bonus += run->goldenCrates * 5;
 	}
-	return run->event == ROGUE_EVENT_DOUBLE_TROUBLE ? 10 : 0;
+	if (RogueRun_HasEvent(run, ROGUE_EVENT_DOUBLE_TROUBLE))
+	{
+		bonus += 10;
+	}
+	return bonus;
 }
 
 unsigned RogueRun_BountyWumpaBonus(const struct RogueRun *run)
@@ -404,6 +516,19 @@ unsigned RogueRun_UpgradePrice(enum RogueUpgradeId id)
 	return upgrade->priceOverride != 0 ? upgrade->priceOverride : prices[upgrade->rarity];
 }
 
+unsigned RogueRun_OfferPrice(const struct RogueRun *run, enum RogueUpgradeId id)
+{
+	unsigned price = RogueRun_UpgradePrice(id);
+	if (id != ROGUE_UPGRADE_EXTRA_LIFE)
+	{
+		return price;
+	}
+	// Lives already bought: the ones spent on losses plus the one being carried.
+	uint64_t bought = (uint64_t)run->protectedLosses + run->upgradeRanks[ROGUE_UPGRADE_EXTRA_LIFE];
+	uint64_t scaled = price + bought * RogueScaling.extraLifePriceStep;
+	return scaled > UINT32_MAX ? UINT32_MAX : (unsigned)scaled;
+}
+
 bool RogueRun_BuyUpgrade(struct RogueRun *run, unsigned choice)
 {
 	if (run->phase != ROGUE_REWARD || choice >= run->rewardCount)
@@ -411,7 +536,7 @@ bool RogueRun_BuyUpgrade(struct RogueRun *run, unsigned choice)
 		return false;
 	}
 	enum RogueUpgradeId id = run->rewards[choice];
-	unsigned price = RogueRun_UpgradePrice(id);
+	unsigned price = RogueRun_OfferPrice(run, id);
 	if (run->wumpaBank < price || run->upgradeRanks[id] == UINT32_MAX)
 	{
 		return false;
@@ -632,7 +757,7 @@ bool RogueRun_EncodeCheckpoint(const struct RogueRun *run, uint8_t bytes[ROGUE_C
 		return false;
 	}
 	memcpy(bytes, "CTRR", 4);
-	bytes[4] = 9;
+	bytes[4] = 10;
 	RogueRun_WriteWord(bytes + 5, run->seed);
 	RogueRun_WriteWord(bytes + 9, run->rng);
 	bytes[13] = (uint8_t)run->character;
@@ -647,7 +772,8 @@ bool RogueRun_EncodeCheckpoint(const struct RogueRun *run, uint8_t bytes[ROGUE_C
 	{
 		RogueRun_WriteWord(bytes + 39 + i * 4, run->upgradeRanks[i]);
 	}
-	bytes[ROGUE_CHECKPOINT_V2_SIZE] = (uint8_t)run->event;
+	// Older versions held a single event here; version 10 keeps the stacked set at the end.
+	bytes[ROGUE_CHECKPOINT_V2_SIZE] = 0;
 	RogueRun_WriteWord(bytes + ROGUE_CHECKPOINT_V3_SIZE, run->wumpaBank);
 	for (unsigned i = ROGUE_UPGRADE_ACCELERATION; i < ROGUE_UPGRADE_CHANGE_CHARACTER; i++)
 	{
@@ -661,6 +787,7 @@ bool RogueRun_EncodeCheckpoint(const struct RogueRun *run, uint8_t bytes[ROGUE_C
 	{
 		RogueRun_WriteWord(bytes + ROGUE_CHECKPOINT_V8_SIZE + (i - ROGUE_UPGRADE_CHANGE_CHARACTER) * 4, run->upgradeRanks[i]);
 	}
+	RogueRun_WriteWord(bytes + ROGUE_CHECKPOINT_V9_SIZE, run->events);
 	return true;
 }
 
@@ -671,7 +798,8 @@ bool RogueRun_DecodeCheckpoint(struct RogueRun *run, const uint8_t *bytes, size_
 	bool version2 = size == ROGUE_CHECKPOINT_V2_SIZE && bytes[4] == 2;
 	bool version3 = size == ROGUE_CHECKPOINT_V3_SIZE && bytes[4] == 3;
 	bool version4 = size == ROGUE_CHECKPOINT_V4_SIZE && bytes[4] == 4;
-	bool version9 = size == ROGUE_CHECKPOINT_SIZE && bytes[4] == 9;
+	bool version10 = size == ROGUE_CHECKPOINT_SIZE && bytes[4] == 10;
+	bool version9 = version10 || (size == ROGUE_CHECKPOINT_V9_SIZE && bytes[4] == 9);
 	bool version8 = version9 || (size == ROGUE_CHECKPOINT_V8_SIZE && bytes[4] == 8);
 	bool version7 = version8 || (size == ROGUE_CHECKPOINT_V7_SIZE && bytes[4] == 7);
 	bool version6 = version7 || (size == ROGUE_CHECKPOINT_V7_SIZE && bytes[4] == 6);
@@ -701,7 +829,16 @@ bool RogueRun_DecodeCheckpoint(struct RogueRun *run, const uint8_t *bytes, size_
 		{
 			return false;
 		}
-		restored.event = (enum RogueRaceEvent)bytes[ROGUE_CHECKPOINT_V2_SIZE];
+		unsigned event = bytes[ROGUE_CHECKPOINT_V2_SIZE];
+		restored.events = event != ROGUE_EVENT_NONE ? ROGUE_EVENT_BIT(event) : 0;
+	}
+	if (version10)
+	{
+		restored.events = RogueRun_ReadWord(bytes + ROGUE_CHECKPOINT_V9_SIZE);
+		if ((restored.events & ~ROGUE_EVENT_ALL_BITS) != 0)
+		{
+			return false;
+		}
 	}
 	if (version4 || version5)
 	{
@@ -747,7 +884,7 @@ bool RogueRun_DecodeCheckpoint(struct RogueRun *run, const uint8_t *bytes, size_
 			{
 				return false;
 			}
-			restored.event = ROGUE_EVENT_NONE;
+			restored.events = 0;
 		}
 		else
 		{

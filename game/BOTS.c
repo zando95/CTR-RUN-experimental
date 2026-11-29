@@ -1786,6 +1786,9 @@ UpdateTireColorTimer:
 			// Pretend there is less time (oxide is a cheater)
 			trafficLightsTimer = CTR_MipsSubLo(trafficLightsTimer, 0x1e0);
 		}
+#ifdef CTR_NATIVE
+		trafficLightsTimer -= (int)RogueGame_BotHeadStartMs();
+#endif
 
 		if (0 < trafficLightsTimer)
 		{
@@ -3543,7 +3546,7 @@ FinishHazardTimerUpdate:
 
 	if (((navFrameSpecialBits & BOTS_NAV_SPECIAL_LEVEL_INST_COLL) != 0) ||
 #ifdef CTR_NATIVE
-	    RogueGame_IsNitroVision() || RogueGame_IsMaskUp() ||
+	    RogueGame_HasTrackNitros() || RogueGame_IsMaskUp() ||
 #endif
 	    ((botDriver->botData.botFlags & (BOT_FLAG_ESTIMATE_NAV | BOT_FLAG_FREE_PHYSICS)) != 0))
 	{
