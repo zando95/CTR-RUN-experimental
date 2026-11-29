@@ -64,6 +64,7 @@ const struct RogueScaling RogueScaling = {
             [ROGUE_EVENT_TNT_DELIVERY] = {3, 3, 24},
             [ROGUE_EVENT_DOUBLE_TROUBLE] = {0, 0, 0},
             [ROGUE_EVENT_MASK_UP] = {1, 0, 1},
+            [ROGUE_EVENT_LIGHTS_OUT] = {5, 0, 5},
         },
 };
 

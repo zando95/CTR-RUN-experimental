@@ -16,6 +16,7 @@ static uint32_t rogueLaunchSeed;
 static int rogueLaunchCharacter;
 static unsigned rogueLaunchStartRace = 1;
 static unsigned rogueStartRace = 1;
+static uint32_t rogueForcedEvents;
 static bool rogueSaveFailed;
 static bool roguePersistentRun;
 static unsigned rogueHitVictims;
@@ -219,6 +220,7 @@ static void RogueGame_NextRace(void)
 {
 	if (RogueRun_BeginRace(&rogueRun))
 	{
+		rogueRun.events |= rogueForcedEvents;
 		RogueGame_LoadRace(true);
 	}
 }
@@ -732,20 +734,110 @@ bool RogueGame_CanTakeShortcuts(void)
 	return RogueRun_CanTakeShortcuts(&rogueRun);
 }
 
+static char *const rogueEventNames[ROGUE_EVENT_COUNT] = {
+    [ROGUE_EVENT_MIRROR_MATCH] = "MIRROR MATCH",
+    [ROGUE_EVENT_PENGUIN_YAY] = "PENGUIN YAY ONE",
+    [ROGUE_EVENT_DISCO_NIGHT] = "DISCO NIGHT",
+    [ROGUE_EVENT_MIRRORED_TRACK] = "MIRRORED TRACK",
+    [ROGUE_EVENT_INCREDIBLY_GASSY] = "INCREDIBLY GASSY",
+    [ROGUE_EVENT_GOLDEN_CRATES] = "GOLDEN CRATES",
+    [ROGUE_EVENT_NITRO_VISION] = "NITRO VISION",
+    [ROGUE_EVENT_TNT_DELIVERY] = "TNT DELIVERY",
+    [ROGUE_EVENT_DOUBLE_TROUBLE] = "DOUBLE TROUBLE",
+    [ROGUE_EVENT_MASK_UP] = "MASK UP",
+    [ROGUE_EVENT_LIGHTS_OUT] = "LIGHTS OUT",
+};
+
+bool RogueGame_ForceEvent(const char *name)
+{
+	for (unsigned event = ROGUE_EVENT_NONE + 1; event < ROGUE_EVENT_COUNT; event++)
+	{
+		const char *expected = rogueEventNames[event];
+		size_t i = 0;
+		for (; expected[i] != '\0' && name[i] != '\0'; i++)
+		{
+			char c = name[i];
+			c = (c == '-' || c == '_') ? ' ' : (c >= 'a' && c <= 'z') ? (char)(c - 'a' + 'A') : c;
+			if (c != expected[i])
+			{
+				break;
+			}
+		}
+		if (expected[i] == '\0' && name[i] == '\0')
+		{
+			rogueForcedEvents |= ROGUE_EVENT_BIT(event);
+			return true;
+		}
+	}
+	return false;
+}
+
+// Track geometry and sky keep this share of their lighting; karts, crates and items keep their own colours.
+enum { ROGUE_LIGHTS_OUT_LEVEL = 64 };
+
+static u8 RogueGame_Dim(u8 value)
+{
+	return (u8)(value * ROGUE_LIGHTS_OUT_LEVEL / 256);
+}
+
+void RogueGame_ApplyTrackLighting(void)
+{
+	static const struct Level *litLevel;
+	static uint32_t litSeed;
+	static uint64_t litRace;
+	struct Level *level = GAME_TRACKER->level1;
+	if (rogueRun.phase != ROGUE_RACE || !RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_LIGHTS_OUT) || level == NULL)
+	{
+		return;
+	}
+	// A race restart respawns instances without reloading the level, so darken each load once.
+	uint64_t race = RogueRun_RaceNumber(&rogueRun);
+	if (level == litLevel && rogueRun.seed == litSeed && race == litRace)
+	{
+		return;
+	}
+	litLevel = level;
+	litSeed = rogueRun.seed;
+	litRace = race;
+
+	struct mesh_info *mesh = level->ptr_mesh_info;
+	if (mesh != NULL && mesh->ptrVertexArray != NULL)
+	{
+		for (int i = 0; i < mesh->numVertex; i++)
+		{
+			struct LevVertex *vertex = &mesh->ptrVertexArray[i];
+			for (int c = 0; c < 3; c++)
+			{
+				vertex->color_hi[c] = RogueGame_Dim(vertex->color_hi[c]);
+				vertex->color_lo[c] = RogueGame_Dim(vertex->color_lo[c]);
+			}
+		}
+	}
+	struct Skybox *sky = level->ptr_skybox;
+	if (sky != NULL && sky->ptrVertex != NULL)
+	{
+		for (int i = 0; i < sky->numVertex; i++)
+		{
+			sky->ptrVertex[i].Color.r = RogueGame_Dim(sky->ptrVertex[i].Color.r);
+			sky->ptrVertex[i].Color.g = RogueGame_Dim(sky->ptrVertex[i].Color.g);
+			sky->ptrVertex[i].Color.b = RogueGame_Dim(sky->ptrVertex[i].Color.b);
+		}
+	}
+	for (unsigned i = 0; i < len(level->clearColor); i++)
+	{
+		for (int c = 0; c < 3; c++)
+		{
+			level->clearColor[i].rgb[c] = (char)RogueGame_Dim((u8)level->clearColor[i].rgb[c]);
+		}
+	}
+	u32 clear = level->clearColorRGBA;
+	level->clearColorRGBA = (clear & 0xff000000u) | ((u32)RogueGame_Dim((u8)(clear >> 16)) << 16) |
+	                        ((u32)RogueGame_Dim((u8)(clear >> 8)) << 8) | RogueGame_Dim((u8)clear);
+}
+
 char *RogueGame_RaceEventName(void)
 {
-	static char *const names[ROGUE_EVENT_COUNT] = {
-	    [ROGUE_EVENT_MIRROR_MATCH] = "MIRROR MATCH",
-	    [ROGUE_EVENT_PENGUIN_YAY] = "PENGUIN YAY ONE",
-	    [ROGUE_EVENT_DISCO_NIGHT] = "DISCO NIGHT",
-	    [ROGUE_EVENT_MIRRORED_TRACK] = "MIRRORED TRACK",
-	    [ROGUE_EVENT_INCREDIBLY_GASSY] = "INCREDIBLY GASSY",
-	    [ROGUE_EVENT_GOLDEN_CRATES] = "GOLDEN CRATES",
-	    [ROGUE_EVENT_NITRO_VISION] = "NITRO VISION",
-	    [ROGUE_EVENT_TNT_DELIVERY] = "TNT DELIVERY",
-	    [ROGUE_EVENT_DOUBLE_TROUBLE] = "DOUBLE TROUBLE",
-	    [ROGUE_EVENT_MASK_UP] = "MASK UP",
-	};
+	char *const *names = rogueEventNames;
 	static char joined[96];
 	if (!RogueGame_IsActive())
 	{

@@ -49,6 +49,9 @@ bool RogueGame_IsMirroredTrack(void);
 bool RogueGame_HasAdvancedBots(void);
 // Starts a launched run at this race number, for testing scaling. Such runs record no high score.
 void RogueGame_SetLaunchRace(unsigned race);
+// Forces a race event by name (case-insensitive, '-' or '_' for spaces) in every race this session.
+bool RogueGame_ForceEvent(const char *name);
+void RogueGame_ApplyTrackLighting(void);
 unsigned RogueGame_BotHeadStartMs(void);
 bool RogueGame_CanTakeShortcuts(void);
 char *RogueGame_RaceEventName(void);

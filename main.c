@@ -208,6 +208,14 @@ int main(int argc, char *argv[])
 				rogueSeed = (uint32_t)SDL_GetPerformanceCounter();
 			}
 		}
+		else if (strncmp(arg, "--ctr-run-event=", sizeof("--ctr-run-event=") - 1) == 0)
+		{
+			if (!RogueGame_ForceEvent(arg + sizeof("--ctr-run-event=") - 1))
+			{
+				fprintf(stderr, "Use --ctr-run-event=NAME with an event name such as lights-out or tnt-delivery.\n");
+				return 1;
+			}
+		}
 		else if (strncmp(arg, "--rogue-character=", sizeof("--rogue-character=") - 1) == 0)
 		{
 			const char *value = arg + sizeof("--rogue-character=") - 1;

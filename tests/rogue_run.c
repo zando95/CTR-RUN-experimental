@@ -464,6 +464,7 @@ static void test_race_events(void)
 	CHECK(counts[ROGUE_EVENT_TNT_DELIVERY] > 1750 && counts[ROGUE_EVENT_TNT_DELIVERY] < 2200);
 	CHECK(counts[ROGUE_EVENT_DOUBLE_TROUBLE] == 0);
 	CHECK(counts[ROGUE_EVENT_MASK_UP] > 550 && counts[ROGUE_EVENT_MASK_UP] < 760);
+	CHECK(counts[ROGUE_EVENT_LIGHTS_OUT] > 3000 && counts[ROGUE_EVENT_LIGHTS_OUT] < 3550);
 	// Race 8: TNT Delivery has reached its 24% cap and Mirrored Track is at 40%.
 	CHECK(lateCounts[ROGUE_EVENT_TNT_DELIVERY] > 850 && lateCounts[ROGUE_EVENT_TNT_DELIVERY] < 1120);
 	CHECK(lateCounts[ROGUE_EVENT_MIRRORED_TRACK] > 1500 && lateCounts[ROGUE_EVENT_MIRRORED_TRACK] < 1780);
