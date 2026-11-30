@@ -1848,6 +1848,7 @@ internal int ProcessPsyXPrims(P_TAG *polyTag)
 int ParsePrimitive(P_TAG *polyTag)
 {
 	s_gpu.untexturedPacket = RogueGame_IsUntexturedTrackPacket(polyTag);
+	const int firstVertexIndex = s_gpu.vertexIndex;
 	const int primType = polyTag->code & 0xF0;
 
 	int primLength = 0;
@@ -1978,6 +1979,19 @@ int ParsePrimitive(P_TAG *polyTag)
 	if (primLength == 0 && !handledZeroLength)
 	{
 		NATIVE_GPU_ERROR("Unhandled zero length %0x primitive\n", primType);
+	}
+
+	if (s_gpu.untexturedPacket && s_gpu.vertexIndex > firstVertexIndex)
+	{
+		u8 tint[3];
+		RogueGame_LightsOutTint(tint);
+		for (int i = firstVertexIndex; i < s_gpu.vertexIndex; i++)
+		{
+			GrVertex *vertex = &s_gpu.vertexBuffer[i];
+			vertex->r = (u8)(vertex->r * tint[0] / 255);
+			vertex->g = (u8)(vertex->g * tint[1] / 255);
+			vertex->b = (u8)(vertex->b * tint[2] / 255);
+		}
 	}
 
 	return primLength;

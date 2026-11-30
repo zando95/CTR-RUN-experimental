@@ -665,6 +665,10 @@ static __inline__ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Le
 		               level1->ptr_tex_waterEnvMap); // waterEnvMap?
 #ifdef CTR_NATIVE
 		RogueGame_MarkTrackPrims(&gGT->backBuffer->primMem, trackPrimStart, gGT->backBuffer->primMem.cursor);
+		if (RogueGame_IsLightsOut())
+		{
+			return;
+		}
 #endif
 
 		DrawSky_Full(level1->ptr_skybox, pushBuffer, &gGT->backBuffer->primMem);

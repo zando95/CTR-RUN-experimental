@@ -321,9 +321,10 @@ int Platform_BeginScene(void)
 	if (activeDrawEnv.isbg)
 	{
 		const RECT16 clipenv = activeDrawEnv.clip;
-		const u8 r = activeDrawEnv.r0;
-		const u8 g = activeDrawEnv.g0;
-		const u8 b = activeDrawEnv.b0;
+		const bool lightsOut = RogueGame_IsLightsOut();
+		const u8 r = lightsOut ? 0 : activeDrawEnv.r0;
+		const u8 g = lightsOut ? 0 : activeDrawEnv.g0;
+		const u8 b = lightsOut ? 0 : activeDrawEnv.b0;
 
 		NativeRenderer_Clear(clipenv.x, clipenv.y, clipenv.w, clipenv.h, r, g, b);
 	}

@@ -304,6 +304,18 @@ void CAM_SkyboxGlow(struct SkyboxGlowGradient *grad, struct PushBuffer *pb, stru
 	}
 }
 
+static u32 CAM_ClearScreenRgb(struct GameTracker *gGT, int half)
+{
+#ifdef CTR_NATIVE
+	if (RogueGame_IsLightsOut())
+	{
+		return 0;
+	}
+#endif
+	return (u32)(u8)gGT->level1->clearColor[half].rgb[0] | ((u32)(u8)gGT->level1->clearColor[half].rgb[1] << 8) |
+	       ((u32)(u8)gGT->level1->clearColor[half].rgb[2] << 16);
+}
+
 void CAM_ClearScreen(struct GameTracker *gGT)
 {
 	TILE *tile = gGT->backBuffer->primMem.cursor;
@@ -352,9 +364,7 @@ void CAM_ClearScreen(struct GameTracker *gGT)
 					CTR_WriteU32AlignedLE((u8 *)tile + offsetof(TILE, w), (u32)w | ((u32)topHeight << 16));
 					CTR_WriteU32AlignedLE((u8 *)tile + offsetof(TILE, x0), (u32)x | ((u32)(y + swap * 0x128) << 16));
 
-					CTR_WriteU32AlignedLE((u8 *)tile + offsetof(TILE, r0), (u32)(u8)gGT->level1->clearColor[0].rgb[0] |
-					                                                           ((u32)(u8)gGT->level1->clearColor[0].rgb[1] << 8) |
-					                                                           ((u32)(u8)gGT->level1->clearColor[0].rgb[2] << 16) | 0x02000000u);
+					CTR_WriteU32AlignedLE((u8 *)tile + offsetof(TILE, r0), CAM_ClearScreenRgb(gGT, 0) | 0x02000000u);
 
 					tile->tag = *endOT | 0x03000000u;
 					*endOT = CtrGpu_PrimToOTLink24(tile);
@@ -370,9 +380,7 @@ void CAM_ClearScreen(struct GameTracker *gGT)
 					CTR_WriteU32AlignedLE((u8 *)tile + offsetof(TILE, w), (u32)w | ((u32)(h - topHeight) << 16));
 					CTR_WriteU32AlignedLE((u8 *)tile + offsetof(TILE, x0), (u32)x | ((u32)(y + swap * 0x128 + topHeight) << 16));
 
-					CTR_WriteU32AlignedLE((u8 *)tile + offsetof(TILE, r0), (u32)(u8)gGT->level1->clearColor[1].rgb[0] |
-					                                                           ((u32)(u8)gGT->level1->clearColor[1].rgb[1] << 8) |
-					                                                           ((u32)(u8)gGT->level1->clearColor[1].rgb[2] << 16) | 0x02000000u);
+					CTR_WriteU32AlignedLE((u8 *)tile + offsetof(TILE, r0), CAM_ClearScreenRgb(gGT, 1) | 0x02000000u);
 
 					tile->tag = *endOT | 0x03000000u;
 					*endOT = CtrGpu_PrimToOTLink24(tile);

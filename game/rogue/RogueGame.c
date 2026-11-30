@@ -772,7 +772,7 @@ bool RogueGame_ForceEvent(const char *name)
 	return false;
 }
 
-static bool RogueGame_IsLightsOut(void)
+bool RogueGame_IsLightsOut(void)
 {
 	return rogueRun.phase == ROGUE_RACE && RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_LIGHTS_OUT);
 }
@@ -809,6 +809,53 @@ bool RogueGame_IsUntexturedTrackPacket(const void *packet)
 		}
 	}
 	return false;
+}
+
+void RogueGame_LightsOutTint(u8 rgb[3])
+{
+	uint32_t rng = rogueRun.seed ^ (UINT32_C(0x9e3779b9) * (uint32_t)RogueRun_RaceNumber(&rogueRun));
+	rng = rng * UINT32_C(1664525) + UINT32_C(1013904223);
+	unsigned hue = (rng >> 16) % (6u * 256u);
+	unsigned step = hue & 0xff;
+	unsigned channel[3];
+	switch (hue >> 8)
+	{
+	case 0:
+	{
+		channel[0] = 255, channel[1] = step, channel[2] = 0;
+		break;
+	}
+	case 1:
+	{
+		channel[0] = 255 - step, channel[1] = 255, channel[2] = 0;
+		break;
+	}
+	case 2:
+	{
+		channel[0] = 0, channel[1] = 255, channel[2] = step;
+		break;
+	}
+	case 3:
+	{
+		channel[0] = 0, channel[1] = 255 - step, channel[2] = 255;
+		break;
+	}
+	case 4:
+	{
+		channel[0] = step, channel[1] = 0, channel[2] = 255;
+		break;
+	}
+	default:
+	{
+		channel[0] = 255, channel[1] = 0, channel[2] = 255 - step;
+		break;
+	}
+	}
+	// A floor on every channel keeps the track's lighting readable under a saturated hue.
+	for (unsigned i = 0; i < 3; i++)
+	{
+		rgb[i] = (u8)(64 + channel[i] * 191 / 255);
+	}
 }
 
 char *RogueGame_RaceEventName(void)
