@@ -51,7 +51,9 @@ bool RogueGame_HasAdvancedBots(void);
 void RogueGame_SetLaunchRace(unsigned race);
 // Forces a race event by name (case-insensitive, '-' or '_' for spaces) in every race this session.
 bool RogueGame_ForceEvent(const char *name);
-void RogueGame_ApplyTrackLighting(void);
+// Records which packets in a frame's primitive buffer are track geometry; Lights Out draws them without textures.
+void RogueGame_MarkTrackPrims(const void *buffer, const void *start, const void *end);
+bool RogueGame_IsUntexturedTrackPacket(const void *packet);
 unsigned RogueGame_BotHeadStartMs(void);
 bool RogueGame_CanTakeShortcuts(void);
 char *RogueGame_RaceEventName(void);

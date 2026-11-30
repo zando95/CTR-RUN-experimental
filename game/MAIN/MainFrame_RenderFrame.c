@@ -658,8 +658,14 @@ static __inline__ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Le
 		                                          gGT->visMem1->bspList[0], gGT->numPlyrCurrGame);
 
 		// 226-229
+#ifdef CTR_NATIVE
+		void *trackPrimStart = gGT->backBuffer->primMem.cursor;
+#endif
 		DrawLevelOvr1P(&gGT->LevRenderLists[0], pushBuffer, (struct BSP *)level1->ptr_mesh_info, &gGT->backBuffer->primMem, gGT->visMem1->visFaceList[0],
 		               level1->ptr_tex_waterEnvMap); // waterEnvMap?
+#ifdef CTR_NATIVE
+		RogueGame_MarkTrackPrims(&gGT->backBuffer->primMem, trackPrimStart, gGT->backBuffer->primMem.cursor);
+#endif
 
 		DrawSky_Full(level1->ptr_skybox, pushBuffer, &gGT->backBuffer->primMem);
 

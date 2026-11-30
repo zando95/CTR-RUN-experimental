@@ -772,67 +772,43 @@ bool RogueGame_ForceEvent(const char *name)
 	return false;
 }
 
-// Track geometry and sky keep this share of their lighting; karts, crates and items keep their own colours.
-enum { ROGUE_LIGHTS_OUT_LEVEL = 64 };
-
-static u8 RogueGame_Dim(u8 value)
+static bool RogueGame_IsLightsOut(void)
 {
-	return (u8)(value * ROGUE_LIGHTS_OUT_LEVEL / 256);
+	return rogueRun.phase == ROGUE_RACE && RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_LIGHTS_OUT);
 }
 
-void RogueGame_ApplyTrackLighting(void)
+// The game builds one frame while the GPU walks the other, so keep the track's packet range per buffer.
+static struct
 {
-	static const struct Level *litLevel;
-	static uint32_t litSeed;
-	static uint64_t litRace;
-	struct Level *level = GAME_TRACKER->level1;
-	if (rogueRun.phase != ROGUE_RACE || !RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_LIGHTS_OUT) || level == NULL)
-	{
-		return;
-	}
-	// A race restart respawns instances without reloading the level, so darken each load once.
-	uint64_t race = RogueRun_RaceNumber(&rogueRun);
-	if (level == litLevel && rogueRun.seed == litSeed && race == litRace)
-	{
-		return;
-	}
-	litLevel = level;
-	litSeed = rogueRun.seed;
-	litRace = race;
+	const void *buffer;
+	const u8 *start;
+	const u8 *end;
+} rogueTrackPrims[2];
 
-	struct mesh_info *mesh = level->ptr_mesh_info;
-	if (mesh != NULL && mesh->ptrVertexArray != NULL)
+void RogueGame_MarkTrackPrims(const void *buffer, const void *start, const void *end)
+{
+	unsigned slot = rogueTrackPrims[1].buffer == buffer ? 1 : (rogueTrackPrims[0].buffer == buffer || rogueTrackPrims[0].buffer == NULL) ? 0 : 1;
+	bool lightsOut = RogueGame_IsLightsOut();
+	rogueTrackPrims[slot].buffer = buffer;
+	rogueTrackPrims[slot].start = lightsOut ? start : NULL;
+	rogueTrackPrims[slot].end = lightsOut ? end : NULL;
+}
+
+bool RogueGame_IsUntexturedTrackPacket(const void *packet)
+{
+	if (!RogueGame_IsLightsOut())
 	{
-		for (int i = 0; i < mesh->numVertex; i++)
+		return false;
+	}
+	const u8 *bytes = packet;
+	for (unsigned i = 0; i < len(rogueTrackPrims); i++)
+	{
+		if (rogueTrackPrims[i].start != NULL && bytes >= rogueTrackPrims[i].start && bytes < rogueTrackPrims[i].end)
 		{
-			struct LevVertex *vertex = &mesh->ptrVertexArray[i];
-			for (int c = 0; c < 3; c++)
-			{
-				vertex->color_hi[c] = RogueGame_Dim(vertex->color_hi[c]);
-				vertex->color_lo[c] = RogueGame_Dim(vertex->color_lo[c]);
-			}
+			return true;
 		}
 	}
-	struct Skybox *sky = level->ptr_skybox;
-	if (sky != NULL && sky->ptrVertex != NULL)
-	{
-		for (int i = 0; i < sky->numVertex; i++)
-		{
-			sky->ptrVertex[i].Color.r = RogueGame_Dim(sky->ptrVertex[i].Color.r);
-			sky->ptrVertex[i].Color.g = RogueGame_Dim(sky->ptrVertex[i].Color.g);
-			sky->ptrVertex[i].Color.b = RogueGame_Dim(sky->ptrVertex[i].Color.b);
-		}
-	}
-	for (unsigned i = 0; i < len(level->clearColor); i++)
-	{
-		for (int c = 0; c < 3; c++)
-		{
-			level->clearColor[i].rgb[c] = (char)RogueGame_Dim((u8)level->clearColor[i].rgb[c]);
-		}
-	}
-	u32 clear = level->clearColorRGBA;
-	level->clearColorRGBA = (clear & 0xff000000u) | ((u32)RogueGame_Dim((u8)(clear >> 16)) << 16) |
-	                        ((u32)RogueGame_Dim((u8)(clear >> 8)) << 8) | RogueGame_Dim((u8)clear);
+	return false;
 }
 
 char *RogueGame_RaceEventName(void)

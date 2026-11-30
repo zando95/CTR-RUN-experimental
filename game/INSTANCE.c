@@ -333,7 +333,6 @@ void INSTANCE_LevInitAll(struct InstDef *definitions, s32 count)
 	}
 #ifdef CTR_NATIVE
 	RogueGame_ApplyTrackCrates(definitions, count);
-	RogueGame_ApplyTrackLighting();
 #endif
 }
 

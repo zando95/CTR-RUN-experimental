@@ -98,6 +98,8 @@ typedef struct
 	TextureID overrideTexture;
 	int overrideTextureWidth;
 	int overrideTextureHeight;
+	// The packet being parsed belongs to geometry drawn without its texture (CTR Run Lights Out).
+	bool untexturedPacket;
 
 	int drawPrimMode;
 	bool psxDrawMaskSet;
@@ -813,7 +815,7 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 
 	BlendMode blendMode = semiTrans ? GET_TPAGE_BLEND(tpage) : BM_NONE;
 	TexFormat texFormat = GetTPageFormat(tpage);
-	TextureID textureId = textured ? NativeRenderer_GetVRAMTexture() : NativeRenderer_GetWhiteTexture();
+	TextureID textureId = textured && !s_gpu.untexturedPacket ? NativeRenderer_GetVRAMTexture() : NativeRenderer_GetWhiteTexture();
 	bool psxTexturedSemiTrans = semiTrans && textured && s_gpu.overrideTexture == 0;
 	// NOTE(aalhendi): PS1 framebuffer bit 15 follows sampled texture STP for
 	// textured draws unless E6 forces it. Recursive screen-copy effects depend
@@ -1845,6 +1847,7 @@ internal int ProcessPsyXPrims(P_TAG *polyTag)
 // returns processed primitive primLength in longs
 int ParsePrimitive(P_TAG *polyTag)
 {
+	s_gpu.untexturedPacket = RogueGame_IsUntexturedTrackPacket(polyTag);
 	const int primType = polyTag->code & 0xF0;
 
 	int primLength = 0;
