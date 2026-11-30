@@ -100,6 +100,7 @@ typedef struct
 	int overrideTextureHeight;
 	// The packet being parsed belongs to geometry drawn without its texture (CTR Run Lights Out).
 	bool untexturedPacket;
+	const void *otEntry;
 
 	int drawPrimMode;
 	bool psxDrawMaskSet;
@@ -1112,6 +1113,10 @@ void ParsePrimitivesLinkedList(u32 *p, int singlePrimitive)
 		while (true)
 		{
 			const int tagLength = getlen(basePacket);
+			if (tagLength == 0)
+			{
+				s_gpu.otEntry = basePacket;
+			}
 			if (tagLength > 0)
 			{
 				if (tagLength > 32)
@@ -1985,12 +1990,13 @@ int ParsePrimitive(P_TAG *polyTag)
 	{
 		u8 tint[3];
 		RogueGame_LightsOutTint(tint);
+		const int fog = RogueGame_LightsOutFog(s_gpu.otEntry);
 		for (int i = firstVertexIndex; i < s_gpu.vertexIndex; i++)
 		{
 			GrVertex *vertex = &s_gpu.vertexBuffer[i];
-			vertex->r = (u8)(vertex->r * tint[0] / 255);
-			vertex->g = (u8)(vertex->g * tint[1] / 255);
-			vertex->b = (u8)(vertex->b * tint[2] / 255);
+			vertex->r = (u8)(vertex->r * tint[0] * fog / (255 * 256));
+			vertex->g = (u8)(vertex->g * tint[1] * fog / (255 * 256));
+			vertex->b = (u8)(vertex->b * tint[2] * fog / (255 * 256));
 		}
 	}
 

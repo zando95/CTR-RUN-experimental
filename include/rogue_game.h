@@ -52,7 +52,9 @@ void RogueGame_SetLaunchRace(unsigned race);
 // Forces a race event by name (case-insensitive, '-' or '_' for spaces) in every race this session.
 bool RogueGame_ForceEvent(const char *name);
 // Records which packets in a frame's primitive buffer are track geometry; Lights Out draws them without textures.
-void RogueGame_MarkTrackPrims(const void *buffer, const void *start, const void *end);
+void RogueGame_MarkTrackPrims(const void *buffer, const void *start, const void *end, const void *ot);
+// Brightness 0..256 for track packets linked under this ordering-table entry; Lights Out fades distant track to black.
+int RogueGame_LightsOutFog(const void *otEntry);
 bool RogueGame_IsUntexturedTrackPacket(const void *packet);
 // Lights Out also blacks out the sky and tints the bare track one colour per race.
 bool RogueGame_IsLightsOut(void);

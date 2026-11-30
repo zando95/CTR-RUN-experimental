@@ -783,15 +783,49 @@ static struct
 	const void *buffer;
 	const u8 *start;
 	const u8 *end;
+	const u32 *ot;
 } rogueTrackPrims[2];
 
-void RogueGame_MarkTrackPrims(const void *buffer, const void *start, const void *end)
+enum
+{
+	ROGUE_OT_SIZE = 0x400,
+	// Ordering-table slots are depth >> 6; the fog starts past the nearby track and is black by mid-distance.
+	ROGUE_FOG_NEAR_SLOT = 40,
+	ROGUE_FOG_FAR_SLOT = 160,
+};
+
+void RogueGame_MarkTrackPrims(const void *buffer, const void *start, const void *end, const void *ot)
 {
 	unsigned slot = rogueTrackPrims[1].buffer == buffer ? 1 : (rogueTrackPrims[0].buffer == buffer || rogueTrackPrims[0].buffer == NULL) ? 0 : 1;
 	bool lightsOut = RogueGame_IsLightsOut();
 	rogueTrackPrims[slot].buffer = buffer;
 	rogueTrackPrims[slot].start = lightsOut ? start : NULL;
 	rogueTrackPrims[slot].end = lightsOut ? end : NULL;
+	rogueTrackPrims[slot].ot = ot;
+}
+
+int RogueGame_LightsOutFog(const void *otEntry)
+{
+	const u32 *entry = otEntry;
+	for (unsigned i = 0; i < len(rogueTrackPrims); i++)
+	{
+		const u32 *ot = rogueTrackPrims[i].ot;
+		if (ot == NULL || entry < ot || entry >= ot + ROGUE_OT_SIZE)
+		{
+			continue;
+		}
+		int depth = (int)(entry - ot);
+		if (depth <= ROGUE_FOG_NEAR_SLOT)
+		{
+			return 256;
+		}
+		if (depth >= ROGUE_FOG_FAR_SLOT)
+		{
+			return 0;
+		}
+		return 256 - (depth - ROGUE_FOG_NEAR_SLOT) * 256 / (ROGUE_FOG_FAR_SLOT - ROGUE_FOG_NEAR_SLOT);
+	}
+	return 256;
 }
 
 bool RogueGame_IsUntexturedTrackPacket(const void *packet)
