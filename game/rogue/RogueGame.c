@@ -17,6 +17,9 @@ static int rogueLaunchCharacter;
 static unsigned rogueLaunchStartRace = 1;
 static unsigned rogueStartRace = 1;
 static uint32_t rogueForcedEvents;
+// Lights Out belongs to the loaded track, so it lasts through the finish and results.
+static bool rogueLightsOutTrack;
+static uint64_t rogueLoadedRace;
 static bool rogueSaveFailed;
 static bool roguePersistentRun;
 static unsigned rogueHitVictims;
@@ -187,6 +190,8 @@ static void RogueGame_CaptureRaceSettings(void)
 static void RogueGame_LoadRace(bool checkpoint)
 {
 	int track = rogueRun.currentTrack;
+	rogueLightsOutTrack = RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_LIGHTS_OUT);
+	rogueLoadedRace = RogueRun_RaceNumber(&rogueRun);
 	rogueDeliveryInterval = 0;
 	rogueDeliveryMask = 0;
 	rogueBotCrateItems = 0;
@@ -823,8 +828,7 @@ bool RogueGame_ForceEvent(const char *name)
 bool RogueGame_IsLightsOut(void)
 {
 	// The track stays dark through the finish and results, until a menu or the next race replaces it.
-	return (rogueRun.phase == ROGUE_RACE || rogueRun.phase == ROGUE_REWARD || rogueRun.phase == ROGUE_DEFEAT) &&
-	       RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_LIGHTS_OUT) && (GAME_TRACKER->gameMode1 & MAIN_MENU) == 0;
+	return RogueGame_IsActive() && rogueLightsOutTrack && GAME_TRACKER->levelID != MAIN_MENU_LEVEL && (GAME_TRACKER->gameMode1 & MAIN_MENU) == 0;
 }
 
 // Turbo pads are trigger quadblocks whose terrain byte carries a boost; Lights Out finds their packets by palette.
@@ -997,7 +1001,7 @@ bool RogueGame_IsUntexturedTrackPacket(const void *packet)
 
 void RogueGame_LightsOutTint(u8 rgb[3])
 {
-	uint32_t rng = rogueRun.seed ^ (UINT32_C(0x9e3779b9) * (uint32_t)RogueRun_RaceNumber(&rogueRun));
+	uint32_t rng = rogueRun.seed ^ (UINT32_C(0x9e3779b9) * (uint32_t)rogueLoadedRace);
 	rng = rng * UINT32_C(1664525) + UINT32_C(1013904223);
 	unsigned hue = (rng >> 16) % (6u * 256u);
 	unsigned step = hue & 0xff;
