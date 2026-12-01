@@ -261,13 +261,6 @@ static void test_win_bonus(void)
 	CHECK(restored.wumpaBank == 178);
 	CHECK(RogueRun_FinishRace(&run, false, 100, 8));
 	CHECK(run.wins == 11 && run.wumpaBank == 171 && run.phase == ROGUE_DEFEAT);
-
-	// Juiced Start banks no finish fruit.
-	RogueRun_Start(&run, 21, COCO_BANDICOOT, tracks, COUNT(tracks));
-	run.upgradeRanks[ROGUE_UPGRADE_JUICED_START] = 1;
-	CHECK(RogueRun_BeginRace(&run));
-	run.events = 0;
-	CHECK(RogueRun_FinishRace(&run, true, 100, 10) && run.finishWumpa == 0 && run.wumpaBank == 5);
 }
 
 static void test_cpu_difficulty(void)

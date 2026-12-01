@@ -32,8 +32,7 @@ const struct RogueUpgrade RogueUpgrades[ROGUE_UPGRADE_COUNT] = {
     [ROGUE_UPGRADE_SPARE_SHIELD] = {"SPARE SHIELD", 2, {.spareShield = true}, "BLOCK THE FIRST ITEM HIT EACH RACE", .rarity = ROGUE_LEGENDARY},
     [ROGUE_UPGRADE_CLEAN_LAP] = {"CLEAN LAP", 1, {.cleanLapReserves = 360}, "BOOST AT HALFWAY IF YOU AVOID HITS AND FALLS", .rarity = ROGUE_RARE},
     [ROGUE_UPGRADE_COMEBACK_TURBO] = {"COMEBACK TURBO", 1, {.comebackTurbo = true}, "TURBO AT HALFWAY IN BOTTOM HALF WITH EMPTY SLOT", .rarity = ROGUE_UNCOMMON},
-    [ROGUE_UPGRADE_JUICED_START] = {"JUICED START", 2, {.startingWumpa = 10}, "START EVERY RACE WITH 10 WUMPA BUT BANK NONE AT THE FINISH",
-                                    .rarity = ROGUE_RARE},
+    [ROGUE_UPGRADE_JUICED_START] = {"JUICED START", 2, {.startingWumpa = 10}, "START EVERY RACE WITH 10 WUMPA", .rarity = ROGUE_LEGENDARY},
     [ROGUE_UPGRADE_RECOVERY_TURBO] = {"RECOVERY TURBO", 1, {.recoveryTurbo = true}, "FIRST RESCUE FILLS EMPTY SLOT WITH TURBO", .rarity = ROGUE_RARE},
     [ROGUE_UPGRADE_TIGHT_POCKETS] = {"TIGHT POCKETS", 1, {.keepWumpaOnSpin = true}, "KEEP WUMPA WHEN SPUN OUT", .rarity = ROGUE_UNCOMMON},
     [ROGUE_UPGRADE_ACCELERATION] = {"QUICK PICKUP", 1, {.accelerationPercent = 10}, "ADD 10% TO ENGINE ACCELERATION", .repeatable = true,
@@ -556,11 +555,6 @@ bool RogueRun_FinishRace(struct RogueRun *run, bool won, uint32_t raceTimeMs, un
 		run->wins++;
 	}
 	run->finishWumpa = finishWumpa > ROGUE_FINISH_WUMPA_MAX ? ROGUE_FINISH_WUMPA_MAX : finishWumpa;
-	// Juiced Start's full fruit meter costs the finish fruit.
-	if (run->upgradeRanks[ROGUE_UPGRADE_JUICED_START] != 0)
-	{
-		run->finishWumpa = 0;
-	}
 	unsigned credit = run->finishWumpa + RogueRun_BountyWumpaBonus(run) +
 	                  (won ? RogueRun_RaceWinWumpaBonus(run) + RogueRun_EventWumpaBonus(run) : 0);
 	uint32_t room = UINT32_MAX - run->wumpaBank;
