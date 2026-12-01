@@ -1815,9 +1815,16 @@ UpdateTireColorTimer:
 				Voiceline_RequestPlay(0, 0xf, 0x10);
 			}
 
+#ifdef CTR_NATIVE
+			// CTR Run widens the front-row 25% roll as a run goes on.
+			bool startBoost = RogueGame_IsActive() ? RogueGame_BotStartBoost((unsigned)sdata->kartSpawnOrderArray[botDriver->driverID]) :
+			                                         (sdata->kartSpawnOrderArray[botDriver->driverID] < 3) && ((RngDeadCoed(&sdata->advRng) & 0xFF) < 0x40);
+			if (startBoost || (data.characterIDs[botDriver->driverID] == NITROS_OXIDE))
+#else
 			if (( // if in front row & 25% chance
 			        (sdata->kartSpawnOrderArray[botDriver->driverID] < 3) && ((RngDeadCoed(&sdata->advRng) & 0xFF) < 0x40)) ||
 			    (data.characterIDs[botDriver->driverID] == NITROS_OXIDE))
+#endif
 			{ // start the race with a boost
 				VehFire_Increment(botDriver, 0x2d0, 1, 0x180);
 

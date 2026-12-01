@@ -194,7 +194,7 @@ static void RogueGame_LoadRace(bool checkpoint)
 	{
 		rogueSaveFailed = !RogueGame_Save(&rogueRun);
 	}
-	GAME_CHARACTER_IDS[0] = rogueRun.character;
+	GAME_CHARACTER_IDS[0] = RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_PREY_VS_PREDATOR) ? POLAR : rogueRun.character;
 	GAME_TRACKER->podiumRewardID = NOFUNC;
 	GAME_TRACKER->numPlyrNextGame = 1;
 	GAME_TRACKER->numLaps = 1;
@@ -231,6 +231,11 @@ static void RogueGame_Start(uint32_t seed, int character, enum RogueEngine engin
 	rogueRun.engine = engine;
 	rogueStartRace = startRace;
 	rogueRun.wins = startRace - 1;
+	// A run that skips ahead has missed the shop that would have sold power sliding.
+	if (startRace > 1)
+	{
+		rogueRun.upgradeRanks[ROGUE_UPGRADE_POWER_SLIDE] = 1;
+	}
 	rogueScorePage = ROGUE_SCORE_NONE;
 	rogueRewardChoice = 0;
 	rogueSaveFailed = false;
@@ -272,6 +277,11 @@ bool RogueGame_TryLaunch(void)
 void RogueGame_RecordResult(bool won)
 {
 	uint32_t raceTime = GAME_TRACKER->elapsedEventTime;
+	if (won && RogueGame_IsCtrChallenge() && GAME_TRACKER->drivers[0]->PickupLetterHUD.numCollected < 3)
+	{
+		printf("[CTR Run] Finished first without all three CTR letters\n");
+		won = false;
+	}
 	if (!RogueRun_FinishRace(&rogueRun, won, raceTime, GAME_TRACKER->drivers[0]->numWumpas))
 	{
 		return;
@@ -310,7 +320,30 @@ int RogueGame_EngineClass(const struct Driver *driver, int stockEngine)
 	    [ROGUE_ENGINE_BALANCED] = BALANCED,
 	    [ROGUE_ENGINE_TURNING] = TURN,
 	};
-	return RogueGame_IsPlayerRacing(driver) && rogueRun.engine != ROGUE_ENGINE_STOCK ? classes[rogueRun.engine] : stockEngine;
+	// Prey vs Predator puts you in Polar's own kart.
+	bool chosenEngine = rogueRun.engine != ROGUE_ENGINE_STOCK && !RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_PREY_VS_PREDATOR);
+	return RogueGame_IsPlayerRacing(driver) && chosenEngine ? classes[rogueRun.engine] : stockEngine;
+}
+
+bool RogueGame_IsCtrChallenge(void)
+{
+	return rogueRun.phase == ROGUE_RACE && RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_CTR_CHALLENGE);
+}
+
+bool RogueGame_CanPowerSlide(const struct Driver *driver)
+{
+	return !RogueGame_IsPlayerRacing(driver) || RogueRun_CanPowerSlide(&rogueRun);
+}
+
+bool RogueGame_BotStartBoost(unsigned spawnSlot)
+{
+	unsigned percent = RogueRun_StartBoostPercent(&rogueRun, spawnSlot);
+	return percent > 0 && (RngDeadCoed(&sdata->advRng) & 0xFF) < (percent * 256 + 50) / 100;
+}
+
+unsigned RogueGame_BotSpecialItemPercent(void)
+{
+	return RogueRun_BotSpecialItemPercent(&rogueRun);
 }
 
 bool RogueGame_IsNitroVision(void)
@@ -352,6 +385,19 @@ bool RogueGame_BotMaskProtects(const struct Driver *bot)
 
 void RogueGame_ApplyTrackCrates(struct InstDef *definitions, int count)
 {
+	// Tracks without all three letters cannot host a CTR Challenge.
+	unsigned letters = 0;
+	for (int i = 0; i < count; i++)
+	{
+		if (definitions[i].ptrInstance != NULL && (u32)((u16)definitions[i].model->id - STATIC_C) < 3)
+		{
+			letters++;
+		}
+	}
+	if (letters < 3)
+	{
+		rogueRun.events &= ~ROGUE_EVENT_BIT(ROGUE_EVENT_CTR_CHALLENGE);
+	}
 	unsigned nitroPercent = RogueRun_NitroPercent(&rogueRun);
 	struct Model *nitro = GAME_TRACKER->modelPtr[PU_EXPLOSIVE_CRATE];
 	if (nitroPercent > 0 && nitro != NULL)
@@ -746,6 +792,8 @@ static char *const rogueEventNames[ROGUE_EVENT_COUNT] = {
     [ROGUE_EVENT_DOUBLE_TROUBLE] = "DOUBLE TROUBLE",
     [ROGUE_EVENT_MASK_UP] = "MASK UP",
     [ROGUE_EVENT_LIGHTS_OUT] = "LIGHTS OUT",
+    [ROGUE_EVENT_CTR_CHALLENGE] = "CTR CHALLENGE",
+    [ROGUE_EVENT_PREY_VS_PREDATOR] = "PREY VS PREDATOR",
 };
 
 bool RogueGame_ForceEvent(const char *name)
@@ -1006,7 +1054,8 @@ char *RogueGame_RaceEventName(void)
 	joined[0] = '\0';
 	for (unsigned event = ROGUE_EVENT_NONE + 1; event < ROGUE_EVENT_COUNT; event++)
 	{
-		if (!RogueRun_HasEvent(&rogueRun, (enum RogueRaceEvent)event))
+		// Golden crates are part of the track's random setup, not an announced event.
+		if (!RogueRun_HasEvent(&rogueRun, (enum RogueRaceEvent)event) || event == ROGUE_EVENT_GOLDEN_CRATES)
 		{
 			continue;
 		}
@@ -1212,7 +1261,12 @@ void RogueGame_ApplyStart(struct Driver *driver)
 	rogueWallInsuranceUsed = false;
 	rogueRecovered = false;
 	driver->numWumpas = effects.startingWumpa;
-	if (effects.startingTurbo)
+	if (effects.startingItem != 0 && driver->heldItemID == HELD_ITEM_NONE)
+	{
+		driver->heldItemID = (u8)(effects.startingItem - 1);
+		driver->numHeldItems = (u8)effects.startingItemCount;
+	}
+	else if (effects.startingTurbo)
 	{
 		RogueGame_GiveTurbo(driver);
 	}

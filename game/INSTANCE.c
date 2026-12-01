@@ -322,7 +322,11 @@ void INSTANCE_LevInitAll(struct InstDef *definitions, s32 count)
 			}
 		}
 
-		if ((GAME_TRACKER->gameMode1 & ADVENTURE_MODE) == 0 || (GAME_TRACKER->gameMode2 & TOKEN_RACE) == 0)
+		if (((GAME_TRACKER->gameMode1 & ADVENTURE_MODE) == 0 || (GAME_TRACKER->gameMode2 & TOKEN_RACE) == 0)
+#ifdef CTR_NATIVE
+		    && !RogueGame_IsCtrChallenge()
+#endif
+		)
 		{
 			// C-T-R letters are only active in adventure token races.
 			if ((u32)((u16)levInstDef->model->id - STATIC_C) < 3)

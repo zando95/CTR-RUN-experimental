@@ -1667,7 +1667,11 @@ void VehPhysProc_Driving_Update(struct Thread *t, struct Driver *d)
 		     ((GAMEPADS->gamepad[d->driverID].buttonsHeldCurrFrame) & d->buttonUsedToStartDrift) != 0) &&
 
 		    // player is not in accel prevention or braking and
-		    ((d->actionsFlagSet & ACTION_ACCEL_PREVENTION) == 0) && ((d->const_Speed_ClassStat >> 1) <= d->speedApprox))
+		    ((d->actionsFlagSet & ACTION_ACCEL_PREVENTION) == 0) && ((d->const_Speed_ClassStat >> 1) <= d->speedApprox)
+#ifdef CTR_NATIVE
+		    && RogueGame_CanPowerSlide(d)
+#endif
+		)
 		{
 			VehPhysProc_PowerSlide_Init(t, d);
 

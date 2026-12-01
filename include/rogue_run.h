@@ -41,6 +41,8 @@ enum RogueRaceEvent
 	ROGUE_EVENT_DOUBLE_TROUBLE,
 	ROGUE_EVENT_MASK_UP,
 	ROGUE_EVENT_LIGHTS_OUT,
+	ROGUE_EVENT_CTR_CHALLENGE,
+	ROGUE_EVENT_PREY_VS_PREDATOR,
 	ROGUE_EVENT_COUNT
 };
 
@@ -73,6 +75,11 @@ enum RogueUpgradeId
 	ROGUE_UPGRADE_CHANGE_CHARACTER,
 	ROGUE_UPGRADE_CRATE_DIVIDEND,
 	ROGUE_UPGRADE_WALL_INSURANCE,
+	ROGUE_UPGRADE_START_BOMB,
+	ROGUE_UPGRADE_START_MISSILE,
+	ROGUE_UPGRADE_START_TRIPLE_MISSILE,
+	ROGUE_UPGRADE_START_MASK,
+	ROGUE_UPGRADE_POWER_SLIDE,
 	ROGUE_UPGRADE_COUNT,
 };
 
@@ -92,8 +99,9 @@ enum
 	ROGUE_CHECKPOINT_V4_SIZE = ROGUE_CHECKPOINT_V3_SIZE + 4,
 	ROGUE_CHECKPOINT_V7_SIZE = ROGUE_CHECKPOINT_V4_SIZE + 4 * (ROGUE_UPGRADE_CHANGE_CHARACTER - ROGUE_UPGRADE_ACCELERATION) + 12,
 	ROGUE_CHECKPOINT_V8_SIZE = ROGUE_CHECKPOINT_V7_SIZE + 1,
-	ROGUE_CHECKPOINT_V9_SIZE = ROGUE_CHECKPOINT_V8_SIZE + 4 * (ROGUE_UPGRADE_COUNT - ROGUE_UPGRADE_CHANGE_CHARACTER),
-	ROGUE_CHECKPOINT_SIZE = ROGUE_CHECKPOINT_V9_SIZE + 4,
+	ROGUE_CHECKPOINT_V9_SIZE = ROGUE_CHECKPOINT_V8_SIZE + 4 * (ROGUE_UPGRADE_START_BOMB - ROGUE_UPGRADE_CHANGE_CHARACTER),
+	ROGUE_CHECKPOINT_V10_SIZE = ROGUE_CHECKPOINT_V9_SIZE + 4,
+	ROGUE_CHECKPOINT_SIZE = ROGUE_CHECKPOINT_V10_SIZE + 4 * (ROGUE_UPGRADE_COUNT - ROGUE_UPGRADE_START_BOMB),
 };
 
 #define ROGUE_EVENT_BIT(event) (UINT32_C(1) << (event))
@@ -101,29 +109,46 @@ enum
 
 struct RogueEventChance
 {
+	unsigned firstRace;
 	unsigned basePercent;
 	unsigned stepPercent;
+	unsigned maxPercent;
+};
+
+// A chance that starts at firstRace, climbs by fastStep until kneePercent, then by slowStep until maxPercent.
+struct RogueRamp
+{
+	unsigned firstRace;
+	unsigned startPercent;
+	unsigned fastStep;
+	unsigned kneePercent;
+	unsigned slowStep;
 	unsigned maxPercent;
 };
 
 // Race-number scaling. Race 1 is the first race of a run.
 struct RogueScaling
 {
-	int cpuDifficultyStart;
-	int cpuDifficultyFastStep;
-	int cpuDifficultyFastLimit;
-	int cpuDifficultySlowStep;
+	// Retail's easy-to-hard blend climbs by hardStep per race until Hard, then by pastHardStep per race.
+	int cpuDifficultyHardStep;
+	int cpuDifficultyPastHardStep;
 	int cpuDifficultyMax;
-	unsigned rivalsPerRace;
-	unsigned oxideRivalWeight;
-	unsigned otherRivalWeight;
-	unsigned oxideCoinStepPercent;
-	unsigned oxideCoinMaxPercent;
+	int penguinYayExtraDifficulty;
+	struct RogueRamp pentaRival;
+	struct RogueRamp oxideRival;
+	unsigned headStartFirstRace;
 	unsigned headStartStepMs;
 	unsigned headStartMaxMs;
-	unsigned nitroStepPercent;
+	// Out of 100 per eligible CPU; retail gives the front three a 25% start boost.
+	unsigned startBoostBasePercent;
+	unsigned startBoostBaseSlots;
+	struct RogueRamp startBoost;
+	unsigned startBoostSlotRaces;
+	struct RogueRamp trackNitros;
+	struct RogueRamp botSpecialItems;
+	unsigned shortcutsRace;
 	unsigned advancedBotsRace;
-	unsigned extraLifePriceStep;
+	unsigned winWumpaBonus;
 	struct RogueEventChance events[ROGUE_EVENT_COUNT];
 };
 
@@ -135,6 +160,9 @@ struct RogueEffects
 {
 	int startingWumpa;
 	bool startingTurbo;
+	// A held-item ID plus one, so zero means none.
+	int startingItem;
+	int startingItemCount;
 	bool keepWumpaOnFalls;
 	int extraReservePercent;
 	int extraTechniqueFire;
@@ -166,6 +194,10 @@ struct RogueUpgrade
 	bool repeatable;
 	enum RogueRarity rarity;
 	unsigned priceOverride;
+	// Highest rank a repeatable upgrade can reach; zero is unlimited.
+	unsigned maxRank;
+	// Buying a start-item upgrade replaces any other.
+	bool startItem;
 };
 
 struct RogueRun
@@ -236,10 +268,14 @@ unsigned RogueRun_DifficultyTier(const struct RogueRun *run);
 int RogueRun_CpuDifficulty(const struct RogueRun *run, int difficulty, int maxDifficulty);
 bool RogueRun_CanTakeShortcuts(const struct RogueRun *run);
 bool RogueRun_HasAdvancedBots(const struct RogueRun *run);
-unsigned RogueRun_RivalCount(uint64_t raceNumber);
-unsigned RogueRun_OxideCoinPercent(uint64_t raceNumber);
+unsigned RogueRun_RampPercent(const struct RogueRamp *ramp, uint64_t raceNumber);
 unsigned RogueRun_HeadStartMs(const struct RogueRun *run);
 unsigned RogueRun_NitroPercent(const struct RogueRun *run);
+// Out of 100, for the CPU starting in spawnSlot (0 is the front of the grid).
+unsigned RogueRun_StartBoostPercent(const struct RogueRun *run, unsigned spawnSlot);
+unsigned RogueRun_BotSpecialItemPercent(const struct RogueRun *run);
+unsigned RogueRun_UpgradeRankPrice(enum RogueUpgradeId id, uint32_t ownedRank);
+bool RogueRun_CanPowerSlide(const struct RogueRun *run);
 unsigned RogueRun_OpponentCount(const struct RogueRun *run);
 // Each set bit identifies a featured rival's index in opponents.
 unsigned RogueRun_RollOpponents(const struct RogueRun *run, int opponents[ROGUE_OPPONENT_COUNT]);

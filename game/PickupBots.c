@@ -770,6 +770,19 @@ static void PickupBots_UpdateAdvanced(struct GameTracker *gGT)
 			continue;
 		}
 
+		// Late in a run, some attacks become the items retail CPUs never use.
+		unsigned special = RogueGame_BotSpecialItemPercent();
+		if (special > 0 && (unsigned)(MixRNG_Scramble() % 100) < special)
+		{
+			// For these items the shoot ID is the held-item ID.
+			int weaponID = canShoot ? HELD_ITEM_WARPBALL : (MixRNG_Scramble() & 1) != 0 ? HELD_ITEM_CLOCK : HELD_ITEM_MASK;
+			bot->heldItemID = (u8)weaponID;
+			VehPickupItem_ShootNow(bot, weaponID, 0);
+			bot->heldItemID = PICKUPBOTS_ITEM_NONE;
+			bot->botData.weaponCooldown = 240 + (MixRNG_Scramble() & 127);
+			continue;
+		}
+
 		if (canShoot)
 		{
 			bot->heldItemID = distanceSq < 1300 * 1300 ? PICKUPBOTS_ITEM_BOMB : PICKUPBOTS_ITEM_MISSILE;

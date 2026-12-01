@@ -345,6 +345,26 @@ void UI_INSTANCE_InitAll(void)
 	// If you're not in Adventure Mode
 	if ((GAME_TRACKER->gameMode1 & ADVENTURE_MODE) == 0)
 	{
+#ifdef CTR_NATIVE
+		// CTR Run's CTR Challenge fills the same letter HUD outside Adventure.
+		if (RogueGame_IsCtrChallenge())
+		{
+			struct Instance *letters[3];
+			letters[0] = UI_INSTANCE_BirthWithThread(STATIC_C, (s32)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (s32)GAME_SDATA_NAME(s_hudc));
+			letters[1] = UI_INSTANCE_BirthWithThread(STATIC_T, (s32)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (s32)GAME_SDATA_NAME(s_hudt));
+			letters[2] = UI_INSTANCE_BirthWithThread(STATIC_R, (s32)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (s32)GAME_SDATA_NAME(s_hudr));
+			GAME_SDATA_NAME(ptrHudC) = letters[0];
+			GAME_SDATA_NAME(ptrHudT) = letters[1];
+			GAME_SDATA_NAME(ptrHudR) = letters[2];
+			for (unsigned letter = 0; letter < 3; letter++)
+			{
+				if (letters[letter] != NULL)
+				{
+					letters[letter]->flags |= HIDE_MODEL;
+				}
+			}
+		}
+#endif
 		return;
 	}
 
