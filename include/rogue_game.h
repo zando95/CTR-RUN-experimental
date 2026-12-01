@@ -59,6 +59,7 @@ bool RogueGame_IsUntexturedTrackPacket(const void *packet);
 // Lights Out also blacks out the sky and tints the bare track one colour per race.
 bool RogueGame_IsLightsOut(void);
 void RogueGame_LightsOutTint(u8 rgb[3]);
+bool RogueGame_IsTurboPadClut(u16 clut);
 unsigned RogueGame_BotHeadStartMs(void);
 bool RogueGame_CanTakeShortcuts(void);
 char *RogueGame_RaceEventName(void);

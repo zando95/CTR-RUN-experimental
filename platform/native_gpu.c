@@ -1988,12 +1988,23 @@ int ParsePrimitive(P_TAG *polyTag)
 
 	if (s_gpu.untexturedPacket && s_gpu.vertexIndex > firstVertexIndex)
 	{
+		// Textured polygons carry their CLUT in the high half of word 3 (the first UV word).
+		const bool texturedPoly = (primType == 0x20 || primType == 0x30) && (polyTag->code & 0x04) != 0;
+		const bool turboPad = texturedPoly && RogueGame_IsTurboPadClut(((const u16 *)polyTag)[7]);
 		u8 tint[3];
 		RogueGame_LightsOutTint(tint);
 		const int fog = RogueGame_LightsOutFog(s_gpu.otEntry);
 		for (int i = firstVertexIndex; i < s_gpu.vertexIndex; i++)
 		{
 			GrVertex *vertex = &s_gpu.vertexBuffer[i];
+			if (turboPad)
+			{
+				// Turbo pads ignore fog and lighting so they stay visible down the track.
+				vertex->r = 0;
+				vertex->g = 128;
+				vertex->b = 0;
+				continue;
+			}
 			vertex->r = (u8)(vertex->r * tint[0] * fog / (255 * 256));
 			vertex->g = (u8)(vertex->g * tint[1] * fog / (255 * 256));
 			vertex->b = (u8)(vertex->b * tint[2] * fog / (255 * 256));

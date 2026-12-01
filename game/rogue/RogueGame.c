@@ -774,7 +774,105 @@ bool RogueGame_ForceEvent(const char *name)
 
 bool RogueGame_IsLightsOut(void)
 {
-	return rogueRun.phase == ROGUE_RACE && RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_LIGHTS_OUT);
+	// The track stays dark through the finish and results, until a menu or the next race replaces it.
+	return (rogueRun.phase == ROGUE_RACE || rogueRun.phase == ROGUE_REWARD || rogueRun.phase == ROGUE_DEFEAT) &&
+	       RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_LIGHTS_OUT) && (GAME_TRACKER->gameMode1 & MAIN_MENU) == 0;
+}
+
+// Turbo pads are trigger quadblocks whose terrain byte carries a boost; Lights Out finds their packets by palette.
+static struct
+{
+	const struct mesh_info *mesh;
+	unsigned count;
+	u16 cluts[16];
+} rogueTurboCluts;
+
+static void RogueGame_AddTurboClut(u16 clut)
+{
+	for (unsigned i = 0; i < rogueTurboCluts.count; i++)
+	{
+		if (rogueTurboCluts.cluts[i] == clut)
+		{
+			return;
+		}
+	}
+	if (rogueTurboCluts.count < len(rogueTurboCluts.cluts))
+	{
+		rogueTurboCluts.cluts[rogueTurboCluts.count++] = clut;
+	}
+}
+
+static void RogueGame_AddTurboIconGroup(const struct IconGroup4 *group)
+{
+	if (group == NULL)
+	{
+		return;
+	}
+	RogueGame_AddTurboClut(group->far.clut);
+	RogueGame_AddTurboClut(group->middle.clut);
+	RogueGame_AddTurboClut(group->near.clut);
+	RogueGame_AddTurboClut(group->mosaic.clut);
+}
+
+static void RogueGame_AddTurboTexture(const void *texture)
+{
+	uintptr_t ptr = (uintptr_t)texture;
+	if (ptr == 0)
+	{
+		return;
+	}
+	if ((ptr & 1) == 0)
+	{
+		RogueGame_AddTurboIconGroup(texture);
+		return;
+	}
+	const struct AnimTex *anim = (const struct AnimTex *)(ptr - 1);
+	struct IconGroup4 **frames = ANIMTEX_GETARRAY(anim);
+	for (int frame = 0; frame < anim->numFrames && frame < 64; frame++)
+	{
+		RogueGame_AddTurboIconGroup(frames[frame]);
+	}
+}
+
+static void RogueGame_ScanTurboPads(void)
+{
+	const struct Level *level = GAME_TRACKER->level1;
+	const struct mesh_info *mesh = level != NULL ? level->ptr_mesh_info : NULL;
+	if (mesh == rogueTurboCluts.mesh)
+	{
+		return;
+	}
+	rogueTurboCluts.mesh = mesh;
+	rogueTurboCluts.count = 0;
+	if (mesh == NULL || mesh->ptrQuadBlockArray == NULL)
+	{
+		return;
+	}
+	for (int i = 0; i < mesh->numQuadBlock; i++)
+	{
+		const struct QuadBlock *block = &mesh->ptrQuadBlockArray[i];
+		if ((block->quadFlags & QUADBLOCK_FLAG_TRIGGER) == 0 || (block->terrain_type & COLL_STEP_TRIGGER_TURBO_PAD_MASK) == 0)
+		{
+			continue;
+		}
+		for (int face = 0; face < 4; face++)
+		{
+			RogueGame_AddTurboTexture(block->ptr_texture_mid[face]);
+		}
+		RogueGame_AddTurboTexture(block->ptr_texture_low);
+	}
+}
+
+bool RogueGame_IsTurboPadClut(u16 clut)
+{
+	for (unsigned i = 0; i < rogueTurboCluts.count; i++)
+	{
+		if (rogueTurboCluts.cluts[i] == clut)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 // The game builds one frame while the GPU walks the other, so keep the track's packet range per buffer.
@@ -790,14 +888,18 @@ enum
 {
 	ROGUE_OT_SIZE = 0x400,
 	// Ordering-table slots are depth >> 6; the fog starts past the nearby track and is black by mid-distance.
-	ROGUE_FOG_NEAR_SLOT = 40,
-	ROGUE_FOG_FAR_SLOT = 160,
+	ROGUE_FOG_NEAR_SLOT = 15,
+	ROGUE_FOG_FAR_SLOT = 80,
 };
 
 void RogueGame_MarkTrackPrims(const void *buffer, const void *start, const void *end, const void *ot)
 {
 	unsigned slot = rogueTrackPrims[1].buffer == buffer ? 1 : (rogueTrackPrims[0].buffer == buffer || rogueTrackPrims[0].buffer == NULL) ? 0 : 1;
 	bool lightsOut = RogueGame_IsLightsOut();
+	if (lightsOut)
+	{
+		RogueGame_ScanTurboPads();
+	}
 	rogueTrackPrims[slot].buffer = buffer;
 	rogueTrackPrims[slot].start = lightsOut ? start : NULL;
 	rogueTrackPrims[slot].end = lightsOut ? end : NULL;
