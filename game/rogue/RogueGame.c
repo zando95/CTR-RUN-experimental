@@ -1457,14 +1457,31 @@ static void RogueGame_UpgradePanelMenu(struct RectMenu *menu)
 		RogueGame_StatusNumber("STARTING LINE BOOST", launchTotal, "% EXTRA", 148);
 		if (effects.extraTechniqueFire > 0)
 		{
-			RogueGame_DrawStatusEffect("DRIFT AND LANDING FIRE", "STRONGER", 162, ORANGE);
+			char fire[16];
+			snprintf(fire, sizeof(fire), "STRONGER X%lu", (unsigned long)rogueRun.upgradeRanks[ROGUE_UPGRADE_TECHNIQUE_BOOST]);
+			RogueGame_DrawStatusEffect("DRIFT AND LANDING FIRE", fire, 162, ORANGE);
 		}
 	}
 	else if (rogueStatusPage == 1)
 	{
 		RogueGame_DrawLine("WUMPA AND ITEMS", 43, FONT_SMALL, ORANGE);
 		RogueGame_StatusNumber("STARTING WUMPA", effects.startingWumpa, "", 64);
-		RogueGame_DrawStatusEffect("STARTING TURBO", effects.startingTurbo ? "ACTIVE" : "OFF", 78, effects.startingTurbo ? ORANGE : WHITE);
+		char *startItem = "NONE";
+		for (unsigned i = 0; i < ROGUE_UPGRADE_COUNT; i++)
+		{
+			if (RogueUpgrades[i].startItem && rogueRun.upgradeRanks[i] != 0)
+			{
+				static char *const startItemNames[ROGUE_UPGRADE_COUNT] = {
+				    [ROGUE_UPGRADE_TURBO] = "TURBO",
+				    [ROGUE_UPGRADE_START_BOMB] = "BOMB",
+				    [ROGUE_UPGRADE_START_MISSILE] = "MISSILE",
+				    [ROGUE_UPGRADE_START_TRIPLE_MISSILE] = "3 MISSILES",
+				    [ROGUE_UPGRADE_START_MASK] = "MASK",
+				};
+				startItem = startItemNames[i];
+			}
+		}
+		RogueGame_DrawStatusEffect("STARTING ITEM", startItem, 78, startItem[0] != 'N' ? ORANGE : WHITE);
 		RogueGame_StatusNumber("EXTRA WUMPA PER PICKUP", effects.extraPickupWumpa, "", 92);
 		RogueGame_StatusNumber("WUMPA PER ITEM HIT", effects.wumpaPerItemHit, "", 106);
 		RogueGame_StatusNumber("RESERVES PER ITEM HIT", effects.reservesPerItemHit, "", 120);
@@ -1486,6 +1503,8 @@ static void RogueGame_UpgradePanelMenu(struct RectMenu *menu)
 		{
 			RogueGame_DrawStatusEffect(RogueUpgrades[ROGUE_UPGRADE_WALL_INSURANCE].name, rogueWallInsuranceUsed ? "USED" : "READY", 148, rogueWallInsuranceUsed ? WHITE : ORANGE);
 		}
+		bool driftBoost = RogueRun_CanDriftBoost(&rogueRun);
+		RogueGame_DrawStatusEffect("POWER SLIDE BOOSTS", driftBoost ? "UNLOCKED" : "LOCKED", 162, driftBoost ? ORANGE : WHITE);
 	}
 	else
 	{
