@@ -53,7 +53,7 @@ const struct RogueUpgrade RogueUpgrades[ROGUE_UPGRADE_COUNT] = {
                                             "REPLACES OTHER START ITEMS", .rarity = ROGUE_RARE, .startItem = true},
     [ROGUE_UPGRADE_START_MASK] = {"START WITH A MASK", 5, {.startingItem = ROGUE_START_MASK, .startingItemCount = 1}, "REPLACES OTHER START ITEMS",
                                   .rarity = ROGUE_LEGENDARY, .startItem = true},
-    [ROGUE_UPGRADE_POWER_SLIDE] = {"POWER SLIDE", 1, {0}, "UNLOCK POWER SLIDING", .priceOverride = 5},
+    [ROGUE_UPGRADE_POWER_SLIDE] = {"POWER SLIDE BOOST", 1, {0}, "POWER SLIDES CAN BOOST", .priceOverride = 5},
 };
 
 const struct RogueScaling RogueScaling = {
@@ -335,7 +335,7 @@ unsigned RogueRun_BotSpecialItemPercent(const struct RogueRun *run)
 	return run->phase == ROGUE_RACE ? RogueRun_RampPercent(&RogueScaling.botSpecialItems, RogueRun_RaceNumber(run)) : 0;
 }
 
-bool RogueRun_CanPowerSlide(const struct RogueRun *run)
+bool RogueRun_CanDriftBoost(const struct RogueRun *run)
 {
 	return run->upgradeRanks[ROGUE_UPGRADE_POWER_SLIDE] != 0;
 }
@@ -1078,7 +1078,7 @@ bool RogueRun_DecodeCheckpoint(struct RogueRun *run, const uint8_t *bytes, size_
 	{
 		return false;
 	}
-	// Runs saved before power sliding became an upgrade already had it.
+	// Runs saved before drift boosts became an upgrade already had them.
 	if (!version11)
 	{
 		restored.upgradeRanks[ROGUE_UPGRADE_POWER_SLIDE] = 1;

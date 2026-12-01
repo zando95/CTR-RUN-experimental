@@ -1667,11 +1667,7 @@ void VehPhysProc_Driving_Update(struct Thread *t, struct Driver *d)
 		     ((GAMEPADS->gamepad[d->driverID].buttonsHeldCurrFrame) & d->buttonUsedToStartDrift) != 0) &&
 
 		    // player is not in accel prevention or braking and
-		    ((d->actionsFlagSet & ACTION_ACCEL_PREVENTION) == 0) && ((d->const_Speed_ClassStat >> 1) <= d->speedApprox)
-#ifdef CTR_NATIVE
-		    && RogueGame_CanPowerSlide(d)
-#endif
-		)
+		    ((d->actionsFlagSet & ACTION_ACCEL_PREVENTION) == 0) && ((d->const_Speed_ClassStat >> 1) <= d->speedApprox))
 		{
 			VehPhysProc_PowerSlide_Init(t, d);
 
@@ -2486,7 +2482,11 @@ void VehPhysProc_PowerSlide_Update(struct Thread *t, struct Driver *d)
 
 		d->KartStates.Drifting.numFramesDrifting = 0;
 
-		if (meterLeft != 0)
+		if (meterLeft != 0
+#ifdef CTR_NATIVE
+		    && RogueGame_CanDriftBoost(d)
+#endif
+		)
 		{
 			int highMeter = CTR_MipsSll((u8)d->const_turboLowRoomWarning, VEH_PHYS_PROC_FRAME_TIME_SHIFT);
 

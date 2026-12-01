@@ -63,8 +63,8 @@ bool RogueGame_IsTurboPadClut(u16 clut);
 unsigned RogueGame_BotHeadStartMs(void);
 // CTR Challenge races show the track's C, T and R letters and need all three for a win.
 bool RogueGame_IsCtrChallenge(void);
-// The player can power slide only after buying the upgrade; CPUs always can.
-bool RogueGame_CanPowerSlide(const struct Driver *driver);
+// The player's power slides give boosts only after buying the upgrade; CPUs always get them.
+bool RogueGame_CanDriftBoost(const struct Driver *driver);
 // Rolls whether the CPU starting in spawnSlot launches with a boost.
 bool RogueGame_BotStartBoost(unsigned spawnSlot);
 // Out of 100: how often a late-run CPU attack becomes a warp orb, clock or mask.

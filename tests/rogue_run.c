@@ -368,7 +368,7 @@ static void test_stacking_and_start_items(void)
 {
 	struct RogueRun run;
 	RogueRun_Start(&run, 3, CRASH_BANDICOOT, tracks, COUNT(tracks));
-	CHECK(!RogueRun_CanPowerSlide(&run));
+	CHECK(!RogueRun_CanDriftBoost(&run));
 	// Each rank owned moves a stack one rarity tier up, then 15 more per tier past Legendary.
 	CHECK(RogueRun_UpgradeRankPrice(ROGUE_UPGRADE_HANDLING, 0) == 20 && RogueRun_UpgradeRankPrice(ROGUE_UPGRADE_HANDLING, 1) == 35);
 	CHECK(RogueRun_UpgradeRankPrice(ROGUE_UPGRADE_HANDLING, 2) == 50);
@@ -380,7 +380,7 @@ static void test_stacking_and_start_items(void)
 	run.events = 0;
 	CHECK(RogueRun_FinishRace(&run, true, 100, 10));
 	CHECK(run.rewards[0] == ROGUE_UPGRADE_POWER_SLIDE);
-	CHECK(RogueRun_BuyUpgrade(&run, 0) && RogueRun_CanPowerSlide(&run));
+	CHECK(RogueRun_BuyUpgrade(&run, 0) && RogueRun_CanDriftBoost(&run));
 	run.wumpaBank = 1000;
 	run.rewardCount = 1;
 	run.rewards[0] = ROGUE_UPGRADE_START_BOMB;
@@ -416,7 +416,7 @@ static void test_stacking_and_start_items(void)
 	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
 	CHECK(RogueRun_DecodeCheckpoint(&restored, bytes, sizeof(bytes), tracks, COUNT(tracks)));
 	CHECK(restored.upgradeRanks[ROGUE_UPGRADE_START_MISSILE] == 1 && restored.upgradeRanks[ROGUE_UPGRADE_TOP_SPEED] == 3);
-	CHECK(RogueRun_CanPowerSlide(&restored));
+	CHECK(RogueRun_CanDriftBoost(&restored));
 	run.upgradeRanks[ROGUE_UPGRADE_TOP_SPEED] = 4;
 	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
 	CHECK(!RogueRun_DecodeCheckpoint(&restored, bytes, sizeof(bytes), tracks, COUNT(tracks)));
@@ -427,7 +427,7 @@ static void test_stacking_and_start_items(void)
 	CHECK(RogueRun_EncodeCheckpoint(&run, bytes));
 	bytes[4] = 10;
 	CHECK(RogueRun_DecodeCheckpoint(&restored, bytes, ROGUE_CHECKPOINT_V10_SIZE, tracks, COUNT(tracks)));
-	CHECK(RogueRun_CanPowerSlide(&restored));
+	CHECK(RogueRun_CanDriftBoost(&restored));
 }
 
 static bool is_rival(int racer)

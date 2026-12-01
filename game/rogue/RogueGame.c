@@ -231,7 +231,7 @@ static void RogueGame_Start(uint32_t seed, int character, enum RogueEngine engin
 	rogueRun.engine = engine;
 	rogueStartRace = startRace;
 	rogueRun.wins = startRace - 1;
-	// A run that skips ahead has missed the shop that would have sold power sliding.
+	// A run that skips ahead has missed the shop that would have sold drift boosts.
 	if (startRace > 1)
 	{
 		rogueRun.upgradeRanks[ROGUE_UPGRADE_POWER_SLIDE] = 1;
@@ -330,9 +330,9 @@ bool RogueGame_IsCtrChallenge(void)
 	return rogueRun.phase == ROGUE_RACE && RogueRun_HasEvent(&rogueRun, ROGUE_EVENT_CTR_CHALLENGE);
 }
 
-bool RogueGame_CanPowerSlide(const struct Driver *driver)
+bool RogueGame_CanDriftBoost(const struct Driver *driver)
 {
-	return !RogueGame_IsPlayerRacing(driver) || RogueRun_CanPowerSlide(&rogueRun);
+	return !RogueGame_IsPlayerRacing(driver) || RogueRun_CanDriftBoost(&rogueRun);
 }
 
 bool RogueGame_BotStartBoost(unsigned spawnSlot)

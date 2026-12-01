@@ -275,7 +275,7 @@ unsigned RogueRun_NitroPercent(const struct RogueRun *run);
 unsigned RogueRun_StartBoostPercent(const struct RogueRun *run, unsigned spawnSlot);
 unsigned RogueRun_BotSpecialItemPercent(const struct RogueRun *run);
 unsigned RogueRun_UpgradeRankPrice(enum RogueUpgradeId id, uint32_t ownedRank);
-bool RogueRun_CanPowerSlide(const struct RogueRun *run);
+bool RogueRun_CanDriftBoost(const struct RogueRun *run);
 unsigned RogueRun_OpponentCount(const struct RogueRun *run);
 // Each set bit identifies a featured rival's index in opponents.
 unsigned RogueRun_RollOpponents(const struct RogueRun *run, int opponents[ROGUE_OPPONENT_COUNT]);
